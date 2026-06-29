@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Lançar — Casal Financeiro</title>
+<link rel="manifest" href="manifest-mobile.webmanifest">
+<meta name="theme-color" content="#0d1117">
+<link rel="apple-touch-icon" href="icon.svg">
+<script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--panel2:#1c2330;--border:#2a3340;--txt:#e6edf3;--muted:#8b98a9;--accent:#3fb950;--accent2:#58a6ff;--red:#f85149}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+  body{background:var(--bg);color:var(--txt);padding:16px;max-width:520px;margin:0 auto;min-height:100vh}
+  h1{font-size:20px;margin-bottom:2px}h1 span{color:var(--accent)}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:18px;margin-bottom:14px}
+  label{display:block;font-size:13px;color:var(--muted);margin:0 0 6px}
+  input,select{width:100%;padding:14px;background:var(--panel2);border:1px solid var(--border);border-radius:12px;color:var(--txt);font-size:16px}
+  input:focus,select:focus{outline:none;border-color:var(--accent2)}
+  .field{margin-bottom:14px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .seg{display:flex;gap:10px;margin-bottom:16px}
+  .seg button{flex:1;padding:14px;border-radius:12px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);font-weight:700;font-size:15px}
+  .seg button.on.d{background:rgba(248,81,73,.18);color:var(--red);border-color:var(--red)}
+  .seg button.on.r{background:rgba(63,185,80,.18);color:var(--accent);border-color:var(--accent)}
+  .btn{width:100%;padding:16px;border:none;border-radius:14px;background:var(--accent);color:#04130a;font-weight:700;font-size:17px}
+  .btn:active{transform:scale(.99)}
+  .btn.ghost{background:transparent;border:1px solid var(--border);color:var(--txt)}
+  .btn.blue{background:var(--accent2);color:#06121f}
+  .muted{color:var(--muted);font-size:13px;line-height:1.6}
+  .status{text-align:center;padding:10px;border-radius:10px;font-size:14px;margin-top:12px;display:none}
+  .status.ok{display:block;background:rgba(63,185,80,.15);color:var(--accent)}
+  .status.err{display:block;background:rgba(248,81,73,.15);color:var(--red)}
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .who{font-size:12px;color:var(--muted)}
+  a{color:var(--accent2)}
+  .hide{display:none}
+  ol{margin:10px 0 0 18px;font-size:13px;color:var(--muted);line-height:1.9}
+  code{background:var(--panel2);padding:2px 6px;border-radius:5px;font-size:12px;word-break:break-all}
+  .big{font-size:40px;text-align:center;margin-bottom:8px}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>Lançar <span>rápido</span></h1>
+  <span class="who" id="who"></span>
+</div>
+
+<!-- ===== Setup: Client ID do Azure ===== -->
+<div id="setup" class="card hide">
+  <div class="big">🔧</div>
+  <p class="muted" style="margin-bottom:12px">Primeira vez aqui. Cole o <b>ID do aplicativo (Client ID)</b> que você criou no Azure.
+    O endereço pra cadastrar lá é este: <code id="redir"></code></p>
+  <div class="field"><label>Client ID</label><input id="clientId" placeholder="00000000-0000-0000-0000-000000000000"></div>
+  <button class="btn" onclick="salvarClient()">Salvar e continuar</button>
+  <details style="margin-top:14px">
+    <summary class="muted">Como pegar o Client ID (passo a passo)</summary>
+    <ol>
+      <li>Acesse <a href="https://entra.microsoft.com" target="_blank">entra.microsoft.com</a> → <b>Aplicativos</b> → <b>Registros de aplicativo</b> → <b>Novo registro</b>.</li>
+      <li>Nome: <i>Casal Financeiro</i>. Em contas suportadas, escolha <b>contas pessoais e organizacionais</b>.</li>
+      <li>Em <b>URI de Redirecionamento</b>, escolha <b>SPA</b> e cole o endereço mostrado acima.</li>
+      <li>Registre. Copie o <b>ID do aplicativo (cliente)</b> e cole aqui.</li>
+      <li>Em <b>Permissões de API</b> → adicione <code>Files.ReadWrite</code> e <code>User.Read</code> (Microsoft Graph, delegadas).</li>
+    </ol>
+  </details>
+</div>
+
+<!-- ===== Login ===== -->
+<div id="loginCard" class="card hide">
+  <div class="big">🔐</div>
+  <p class="muted" style="text-align:center;margin-bottom:14px">Entre com a conta Microsoft onde está sua planilha da OneDrive.</p>
+  <button class="btn blue" onclick="login()">Entrar com a Microsoft</button>
+  <button class="btn ghost" style="margin-top:10px" onclick="abrirSetup()">Trocar Client ID</button>
+</div>
+
+<!-- ===== Form de lançamento ===== -->
+<div id="app" class="hide">
+  <div class="card">
+    <div class="seg">
+      <button id="tD" class="on d" onclick="setTipo('Despesa')">💸 Despesa</button>
+      <button id="tR" onclick="setTipo('Receita')">💰 Receita</button>
+    </div>
+    <div class="field"><label>Valor (R$)</label><input type="number" id="valor" inputmode="decimal" step="0.01" placeholder="0,00"></div>
+    <div class="row">
+      <div class="field"><label>Categoria</label><select id="categoria"></select></div>
+      <div class="field"><label>Pessoa</label><select id="pessoa"></select></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Conta</label><select id="conta"><option>Conjunta</option><option>Pessoal</option></select></div>
+      <div class="field"><label>Pagamento</label><select id="pagamento"><option>Pix</option><option>Débito</option><option>Crédito</option><option>Dinheiro</option><option>Boleto</option></select></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Data</label><input type="date" id="data"></div>
+      <div class="field"><label>Descrição</label><input id="desc" placeholder="opcional"></div>
+    </div>
+    <button class="btn" id="btnLancar" onclick="lancar()">✓ Lançar na planilha</button>
+    <div class="status" id="status"></div>
+  </div>
+  <button class="btn ghost" onclick="logout()">Sair</button>
+  <p class="muted" style="text-align:center;margin-top:10px" id="fileInfo"></p>
+</div>
+
+<script>
+/* ===== Config ===== */
+const REDIRECT = location.origin + location.pathname;
+const SCOPES = ['User.Read','Files.ReadWrite'];
+const GRAPH = 'https://graph.microsoft.com/v1.0';
+const ARQUIVO = 'casal-financeiro.xlsx';
+// ordem das colunas DEVE bater com a aba Lancamentos do app de PC
+const COLS = ['ID','Data','Tipo','Valor','Categoria','Pessoa','Conta','Pagamento','Cartao','Parcela','RecorrenteID','Descricao'];
+
+let msalApp=null, account=null, tipoAtual='Despesa', itemId=null, categorias=[];
+
+document.getElementById('redir').textContent = REDIRECT;
+
+/* ===== Boot ===== */
+(function init(){
+  document.getElementById('data').value = new Date().toISOString().slice(0,10);
+  const clientId = localStorage.getItem('cf_clientId');
+  if(!clientId){ show('setup'); return; }
+  msalApp = new msal.PublicClientApplication({
+    auth:{ clientId, authority:'https://login.microsoftonline.com/common', redirectUri:REDIRECT },
+    cache:{ cacheLocation:'localStorage' }
+  });
+  msalApp.initialize().then(()=>{
+    const accs = msalApp.getAllAccounts();
+    if(accs.length){ account=accs[0]; entrarApp(); }
+    else show('loginCard');
+  });
+})();
+
+function show(id){ ['setup','loginCard','app'].forEach(x=>document.getElementById(x).classList.toggle('hide',x!==id)); }
+function abrirSetup(){ show('setup'); document.getElementById('clientId').value=localStorage.getItem('cf_clientId')||''; }
+function salvarClient(){
+  const v=document.getElementById('clientId').value.trim();
+  if(!/^[0-9a-fA-F-]{30,40}$/.test(v)) return alert('Client ID inválido. Cole o ID do aplicativo do Azure.');
+  localStorage.setItem('cf_clientId',v); location.reload();
+}
+
+/* ===== Auth ===== */
+async function login(){
+  try{ const r=await msalApp.loginPopup({scopes:SCOPES}); account=r.account; entrarApp(); }
+  catch(e){ msg('Erro no login: '+e.message,true); }
+}
+function logout(){ msalApp.logoutPopup({account}).catch(()=>{}); }
+async function token(){
+  try{ const r=await msalApp.acquireTokenSilent({scopes:SCOPES,account}); return r.accessToken; }
+  catch(e){ const r=await msalApp.acquireTokenPopup({scopes:SCOPES}); account=r.account; return r.accessToken; }
+}
+
+/* ===== Graph helpers ===== */
+async function gFetch(url,opt={}){
+  const t=await token();
+  const r=await fetch(url.startsWith('http')?url:GRAPH+url,{...opt,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',...(opt.headers||{})}});
+  if(!r.ok){ const txt=await r.text(); throw new Error(r.status+' '+txt.slice(0,180)); }
+  return r.status===204?null:r.json();
+}
+async function acharArquivo(){
+  const saved=localStorage.getItem('cf_itemId');
+  if(saved){ try{ await gFetch('/me/drive/items/'+saved); return saved; }catch(e){ localStorage.removeItem('cf_itemId'); } }
+  const res=await gFetch(`/me/drive/root/search(q='${encodeURIComponent(ARQUIVO)}')?$select=id,name`);
+  const hit=(res.value||[]).find(f=>/\.xlsx$/i.test(f.name));
+  if(!hit) throw new Error('Não achei "'+ARQUIVO+'" na sua OneDrive. Crie a planilha no app do PC primeiro.');
+  localStorage.setItem('cf_itemId',hit.id);
+  return hit.id;
+}
+async function lerCategorias(){
+  try{
+    const r=await gFetch(`/me/drive/items/${itemId}/workbook/worksheets('Categorias')/usedRange(valuesOnly=true)?$select=values`);
+    const vals=r.values||[]; if(vals.length<2) return [];
+    const head=vals[0].map(String); const iN=head.indexOf('Nome'), iT=head.indexOf('Tipo');
+    return vals.slice(1).filter(row=>row[iN]).map(row=>({nome:String(row[iN]),tipo:String(row[iT]||'Despesa')}));
+  }catch(e){ return []; }
+}
+async function lerPessoas(){
+  try{
+    const r=await gFetch(`/me/drive/items/${itemId}/workbook/worksheets('Pessoas')/usedRange(valuesOnly=true)?$select=values`);
+    const vals=r.values||[]; if(vals.length<2) return [];
+    const iN=vals[0].map(String).indexOf('Nome');
+    return vals.slice(1).filter(row=>row[iN]).map(row=>String(row[iN]));
+  }catch(e){ return []; }
+}
+
+/* ===== Entrar no app ===== */
+async function entrarApp(){
+  show('app');
+  document.getElementById('who').textContent = account.username||'';
+  msg('Conectando à planilha...');
+  try{
+    itemId=await acharArquivo();
+    categorias=await lerCategorias();
+    const pessoas=await lerPessoas();
+    preencher(pessoas);
+    document.getElementById('fileInfo').textContent='📊 conectado a '+ARQUIVO;
+    limparMsg();
+  }catch(e){ msg(e.message,true); }
+}
+const CAT_FALLBACK={Despesa:['Mercado','Alimentação','Transporte','Saúde','Lazer','Contas (água/luz/net)','Outros'],Receita:['Salário','Freelance/Eventos','Outros']};
+function preencher(pessoas){
+  setTipo(tipoAtual);
+  const ps=(pessoas&&pessoas.length?pessoas:['—']);
+  document.getElementById('pessoa').innerHTML=ps.map(n=>`<option>${esc(n)}</option>`).join('')+'<option>Conjunto</option>';
+}
+function setTipo(t){
+  tipoAtual=t;
+  document.getElementById('tD').className=t==='Despesa'?'on d':'';
+  document.getElementById('tR').className=t==='Receita'?'on r':'';
+  const lista=categorias.filter(c=>c.tipo===t).map(c=>c.nome);
+  const opts=(lista.length?lista:CAT_FALLBACK[t]);
+  document.getElementById('categoria').innerHTML=opts.map(n=>`<option>${esc(n)}</option>`).join('');
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+/* ===== Lançar (append na aba Lancamentos via Graph) ===== */
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+async function lancar(){
+  const valor=+document.getElementById('valor').value;
+  if(!valor||valor<=0) return msg('Informe um valor',true);
+  const btn=document.getElementById('btnLancar'); btn.disabled=true; msg('Lançando...');
+  const reg={ ID:uid(), Data:document.getElementById('data').value||new Date().toISOString().slice(0,10),
+    Tipo:tipoAtual, Valor:valor, Categoria:document.getElementById('categoria').value,
+    Pessoa:document.getElementById('pessoa').value, Conta:document.getElementById('conta').value,
+    Pagamento:document.getElementById('pagamento').value, Cartao:'', Parcela:'', RecorrenteID:'',
+    Descricao:document.getElementById('desc').value.trim() };
+  try{
+    // descobre a próxima linha vazia da aba Lancamentos
+    const used=await gFetch(`/me/drive/items/${itemId}/workbook/worksheets('Lancamentos')/usedRange?$select=rowCount`);
+    const prox=(used && used.rowCount? used.rowCount : 1) + 1; // +1 pula o cabeçalho/última linha usada
+    const ultimaCol=String.fromCharCode(64+COLS.length); // L (12 colunas)
+    const addr=`A${prox}:${ultimaCol}${prox}`;
+    const valores=[COLS.map(c=>reg[c])];
+    await gFetch(`/me/drive/items/${itemId}/workbook/worksheets('Lancamentos')/range(address='${addr}')`,
+      { method:'PATCH', body:JSON.stringify({values:valores}) });
+    document.getElementById('valor').value=''; document.getElementById('desc').value='';
+    msg('✓ '+tipoAtual+' de '+brl(valor)+' lançada!');
+  }catch(e){ msg('Erro: '+e.message,true); }
+  finally{ btn.disabled=false; }
+}
+function brl(v){return 'R$ '+(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+
+/* ===== Status ===== */
+function msg(t,err){ const s=document.getElementById('status'); s.textContent=t; s.className='status '+(err?'err':'ok'); }
+function limparMsg(){ document.getElementById('status').className='status'; }
+</script>
+</body>
+</html>
