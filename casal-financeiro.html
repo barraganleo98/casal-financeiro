@@ -463,15 +463,17 @@
     <section class="view" id="v-pessoas">
       <h2 class="title">Pessoas &amp; Renda</h2>
       <div class="sub">Cadastre você e sua esposa com salário e renda variável.</div>
-      <div class="panel" style="max-width:560px">
+      <div class="panel" style="max-width:680px">
         <div class="row3">
           <div class="field"><label>Nome</label><input id="pNome" placeholder="Ex: Leo"></div>
           <div class="field"><label>Salário fixo</label><input type="number" id="pSalario" step="0.01" placeholder="0,00"></div>
           <div class="field"><label>Renda variável (média)</label><input type="number" id="pVar" step="0.01" placeholder="0,00"></div>
         </div>
+        <div class="field"><label>Telegram Chat ID (opcional — pro bot de lançamento)</label><input id="pTelegram" placeholder="Ex: 123456789"></div>
+        <div class="hint" style="margin-bottom:14px">Manda <code>/id</code> pro bot do Telegram e cole aqui o número que ele responder.</div>
         <button class="btn" onclick="addPessoa()">➕ Adicionar pessoa</button>
       </div>
-      <div class="panel"><table><thead><tr><th>Nome</th><th>Salário fixo</th><th>Renda variável</th><th>Total/mês</th><th></th></tr></thead>
+      <div class="panel"><table><thead><tr><th>Nome</th><th>Salário fixo</th><th>Renda variável</th><th>Total/mês</th><th>Telegram</th><th></th></tr></thead>
         <tbody id="pessoasBody"></tbody></table></div>
     </section>
 
@@ -479,12 +481,13 @@
     <section class="view" id="v-categorias">
       <h2 class="title">Categorias</h2>
       <div class="sub">Organize seus gastos e receitas. Já vem com um conjunto pronto.</div>
-      <div class="panel" style="max-width:560px">
+      <div class="panel" style="max-width:680px">
         <div class="row3">
           <div class="field"><label>Nome</label><input id="cNome" placeholder="Ex: Mercado"></div>
           <div class="field"><label>Tipo</label><select id="cTipo"><option>Despesa</option><option>Receita</option></select></div>
           <div class="field" style="display:flex;align-items:end"><button class="btn" style="width:100%" onclick="addCategoria()">➕ Adicionar</button></div>
         </div>
+        <div class="field"><label>Apelidos (opcional — pro bot reconhecer no texto, separados por vírgula)</label><input id="cApelidos" placeholder="Ex: supermercado, feira, hortifruti"></div>
       </div>
       <div class="grid2">
         <div class="panel"><h3 style="color:var(--red)">Despesas</h3><div id="catDesp"></div></div>
@@ -553,9 +556,9 @@ if(!FSA){ document.getElementById('ovHint').innerHTML =
 const CAT_PADRAO = [
   ...['Moradia','Mercado','Alimentação','Restaurante','Transporte','Saúde','Educação','Lazer',
       'Vestuário','Assinaturas','Contas (água/luz/net)','Pets','Cuidados Pessoais','Presentes','Impostos','Outros']
-      .map(n=>({nome:n,tipo:'Despesa'})),
+      .map(n=>({nome:n,tipo:'Despesa',apelidos:[]})),
   ...['Salário','Freelance/Eventos','Reembolso','Rendimentos','Outros']
-      .map(n=>({nome:n,tipo:'Receita'}))
+      .map(n=>({nome:n,tipo:'Receita',apelidos:[]}))
 ];
 
 /* ========== Criar / Abrir / Reconectar ========== */
@@ -609,8 +612,9 @@ async function lerPlanilha(){
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf,{type:'array'});
   const get = n => wb.Sheets[n] ? XLSX.utils.sheet_to_json(wb.Sheets[n]) : [];
-  state.pessoas = get('Pessoas').map(p=>({nome:p.Nome||'',salario:+p.SalarioFixo||0,variavel:+p.RendaVariavel||0}));
-  state.categorias = get('Categorias').map(c=>({nome:c.Nome||'',tipo:c.Tipo||'Despesa'}));
+  state.pessoas = get('Pessoas').map(p=>({nome:p.Nome||'',salario:+p.SalarioFixo||0,variavel:+p.RendaVariavel||0,telegramChatId:p.TelegramChatId?String(p.TelegramChatId):''}));
+  state.categorias = get('Categorias').map(c=>({nome:c.Nome||'',tipo:c.Tipo||'Despesa',
+    apelidos:c.Apelidos?String(c.Apelidos).split(',').map(s=>s.trim()).filter(Boolean):[]}));
   if(!state.categorias.length) state.categorias=[...CAT_PADRAO];
   state.lancamentos = get('Lancamentos').map(l=>({
     id:l.ID||uid(), data:normData(l.Data), tipo:l.Tipo||'Despesa', valor:+l.Valor||0,
@@ -643,8 +647,8 @@ async function lerPlanilha(){
 function buildWorkbook(){
   const wb = XLSX.utils.book_new();
   const add=(name,rows)=>XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length?rows:[{}]), name);
-  add('Pessoas', state.pessoas.map(p=>({Nome:p.nome,SalarioFixo:p.salario,RendaVariavel:p.variavel})));
-  add('Categorias', state.categorias.map(c=>({Nome:c.nome,Tipo:c.tipo})));
+  add('Pessoas', state.pessoas.map(p=>({Nome:p.nome,SalarioFixo:p.salario,RendaVariavel:p.variavel,TelegramChatId:p.telegramChatId||''})));
+  add('Categorias', state.categorias.map(c=>({Nome:c.nome,Tipo:c.tipo,Apelidos:(c.apelidos||[]).join(', ')})));
   add('Lancamentos', state.lancamentos.map(l=>({ID:l.id,Data:l.data,Tipo:l.tipo,Valor:l.valor,Categoria:l.categoria,
       Pessoa:l.pessoa,Conta:l.conta,Pagamento:l.pagamento,Cartao:l.cartao,Parcela:l.parcela,RecorrenteID:l.recorrenteId||'',Descricao:l.descricao})));
   add('Orcamento', state.orcamento.map(o=>({Categoria:o.categoria,Limite:o.limite})));
@@ -914,8 +918,9 @@ function tabela(list,del){
 async function addPessoa(){
   const nome=document.getElementById('pNome').value.trim();
   if(!nome) return toast('Informe o nome ✋');
-  state.pessoas.push({nome,salario:+document.getElementById('pSalario').value||0,variavel:+document.getElementById('pVar').value||0});
-  document.getElementById('pNome').value='';document.getElementById('pSalario').value='';document.getElementById('pVar').value='';
+  state.pessoas.push({nome,salario:+document.getElementById('pSalario').value||0,variavel:+document.getElementById('pVar').value||0,
+    telegramChatId:document.getElementById('pTelegram').value.trim()});
+  document.getElementById('pNome').value='';document.getElementById('pSalario').value='';document.getElementById('pVar').value='';document.getElementById('pTelegram').value='';
   await salvarTudo(false); renderTudo(); toast('Pessoa adicionada ✓');
 }
 async function removerPessoa(i){ state.pessoas.splice(i,1); await salvarTudo(false); renderTudo(); }
@@ -923,8 +928,9 @@ function renderPessoas(){
   document.getElementById('pessoasBody').innerHTML = state.pessoas.length? state.pessoas.map((p,i)=>
     `<tr><td><b>${p.nome}</b></td><td>${brl(p.salario)}</td><td>${brl(p.variavel)}</td>
      <td class="amt-r">${brl(p.salario+p.variavel)}</td>
+     <td>${p.telegramChatId?`<span class="pill">${esc(p.telegramChatId)}</span>`:'<span class="hint">—</span>'}</td>
      <td><span class="x" onclick="removerPessoa(${i})">✕</span></td></tr>`).join('') :
-    '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:24px">Cadastre você e sua esposa acima.</td></tr>';
+    '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px">Cadastre você e sua esposa acima.</td></tr>';
 }
 
 /* ========== Categorias ========== */
@@ -933,15 +939,17 @@ async function addCategoria(){
   if(!nome) return toast('Informe o nome ✋');
   const tipo=document.getElementById('cTipo').value;
   if(state.categorias.some(c=>c.nome.toLowerCase()===nome.toLowerCase()&&c.tipo===tipo)) return toast('Já existe');
-  state.categorias.push({nome,tipo}); document.getElementById('cNome').value='';
+  const apelidos=document.getElementById('cApelidos').value.split(',').map(s=>s.trim()).filter(Boolean);
+  state.categorias.push({nome,tipo,apelidos}); document.getElementById('cNome').value=''; document.getElementById('cApelidos').value='';
   await salvarTudo(false); renderTudo(); toast('Categoria adicionada ✓');
 }
 async function removerCategoria(nome,tipo){ state.categorias=state.categorias.filter(c=>!(c.nome===nome&&c.tipo===tipo));
   await salvarTudo(false); renderTudo(); }
 function renderCategorias(){
   const render=tipo=>state.categorias.filter(c=>c.tipo===tipo).map(c=>
-    `<div style="display:flex;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border)">
-      <span>${c.nome}</span><span class="x" onclick="removerCategoria('${c.nome.replace(/'/g,"\\'")}','${tipo}')">✕</span></div>`).join('')||
+    `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--border)">
+      <span>${esc(c.nome)}${c.apelidos&&c.apelidos.length?`<br><span class="hint">${esc(c.apelidos.join(', '))}</span>`:''}</span>
+      <span class="x" onclick="removerCategoria('${c.nome.replace(/'/g,"\\'")}','${tipo}')">✕</span></div>`).join('')||
     '<div style="color:var(--muted);padding:10px">Nenhuma.</div>';
   document.getElementById('catDesp').innerHTML=render('Despesa');
   document.getElementById('catRec').innerHTML=render('Receita');

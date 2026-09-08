@@ -1,5 +1,10 @@
 # Reserva de Emergência + Lançamento por WhatsApp
 
+> **Status**: a reserva de emergência (seção 2) já está implementada no app.
+> O lançamento por mensagem (seção 3) foi implementado usando **Telegram**
+> em vez de WhatsApp — mais simples de configurar, mesmo raciocínio. Ver
+> [`../telegram-bot/README.md`](../telegram-bot/README.md) pra configurar e usar.
+
 Documento de ideias e processos para duas evoluções do Casal Financeiro:
 
 1. Controle de reserva de emergência com **origem** (de onde veio o dinheiro) e **local** (onde está guardado).
