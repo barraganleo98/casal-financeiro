@@ -267,6 +267,42 @@ export const recorrentes = pgTable("recorrentes", {
 });
 
 // ============================================================
+// METAS + RESERVA DE EMERGÊNCIA (0007)
+// ============================================================
+export const metas = pgTable("metas", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
+  nome: text("nome").notNull(),
+  valorAlvo: numeric("valor_alvo", { precision: 14, scale: 2 }).notNull(),
+  valorAtual: numeric("valor_atual", { precision: 14, scale: 2 }).notNull().default("0"),
+  prazo: date("prazo"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const reservasEmergencia = pgTable("reservas_emergencia", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
+  nome: text("nome").notNull(),
+  valorAlvo: numeric("valor_alvo", { precision: 14, scale: 2 }),
+  prazo: date("prazo"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const reservaMovimentos = pgTable("reserva_movimentos", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
+  reservaId: uuid("reserva_id").notNull().references(() => reservasEmergencia.id),
+  data: date("data").notNull(),
+  tipo: text("tipo").notNull(), // aporte | retirada — check no banco (0007)
+  valor: numeric("valor", { precision: 14, scale: 2 }).notNull(), // sempre positivo, sinal vem de `tipo`
+  origem: text("origem"),
+  local: text("local"),
+  pessoaId: uuid("pessoa_id").references(() => pessoas.id),
+  observacao: text("observacao"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ============================================================
 // REGRAS DE CLASSIFICAÇÃO
 // ============================================================
 export const regrasClassificacao = pgTable("regras_classificacao", {

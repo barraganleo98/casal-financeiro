@@ -5,16 +5,21 @@
  *
  * ESCOPO HONESTO — só migra o que o schema atual (docs/SCHEMA.md) já tem
  * tabela pra guardar:
- *   Pessoas      -> pessoas        (Nome, TelegramChatId)
- *   Categorias   -> categorias     (Nome, Apelidos)
- *   Lancamentos  -> lancamentos    (ver mapeamento de campos abaixo)
+ *   Pessoas          -> pessoas              (Nome, TelegramChatId)
+ *   Categorias       -> categorias           (Nome, Apelidos)
+ *   Lancamentos      -> lancamentos           (ver mapeamento de campos abaixo)
+ *   Metas            -> metas                (nome/alvo/atual/prazo — direto, 0007)
+ *   Reserva          -> reservas_emergencia  (1 linha no legado = 1 reserva nova, 0007)
+ *   ReservaMovimentos-> reserva_movimentos    (Pessoa casada por nome; sem match = null, 0007)
  *
- * NÃO migra (schema não tem tabela ainda — R7.2, aprovado mas não
- * implementado): Orcamento, Metas, Reserva, ReservaMovimentos,
- * Recorrentes, Investimentos, Patrimonio, Cartoes. Quando R7.2 tiver
- * essas tabelas, este script precisa de uma segunda parte (ou um script
- * irmão) pra migrar essas abas — os dados delas NÃO são descartados: só
- * ficam listados no relatório (ver --relatorio abaixo) pra não se perder.
+ * NÃO migra ainda (schema não tem tabela — Recorrentes JÁ tem tabela
+ * desde R7.2 prioridade 1, mas esta migração de planilha específica
+ * ainda não foi escrita, porque precisa do mesmo tipo de mapa
+ * Conta/Pessoa->entidade/conta_bancaria que Lancamentos precisa, e isso
+ * é trabalho à parte; Orcamento, Investimentos, Patrimonio, Cartoes
+ * seguem sem tabela): Orcamento, Recorrentes, Investimentos, Patrimonio,
+ * Cartoes. Os dados delas NÃO são descartados: só ficam listados no
+ * relatório (ver --relatorio abaixo) pra não se perder.
  *
  * Campos do legado sem equivalente no schema atual (fica só no
  * relatório, não é erro, é lacuna estrutural mesmo):
@@ -91,6 +96,14 @@ import {
   LancamentoDuplicadoError,
   type NovoLancamentoManual,
 } from "../src/db/queries/lancamentos";
+import {
+  listMetas,
+  createMeta,
+  listReservas,
+  createReserva,
+  listMovimentosReserva,
+  createMovimentoReserva,
+} from "../src/db/queries/metas";
 
 type LinhaPessoaLegado = {
   Nome?: string;
@@ -120,6 +133,31 @@ type LinhaLancamentoLegado = {
   Descricao?: string;
 };
 
+type LinhaMetaLegado = {
+  ID?: string | number;
+  Nome?: string;
+  Tipo?: string; // 'meta' | 'reserva' — só 'meta' é esperado aqui (ver nota abaixo)
+  Alvo?: string | number;
+  Atual?: string | number;
+  Prazo?: string | number | Date;
+};
+
+type LinhaReservaLegado = {
+  Alvo?: string | number;
+  Prazo?: string | number | Date;
+};
+
+type LinhaReservaMovimentoLegado = {
+  ID?: string | number;
+  Data?: string | number | Date;
+  Tipo?: string; // 'Aporte' | 'Retirada'
+  Valor?: string | number;
+  Origem?: string;
+  Local?: string;
+  Pessoa?: string;
+  Observacao?: string;
+};
+
 type Relatorio = {
   arquivo: string;
   tenantId: string;
@@ -144,6 +182,9 @@ type Relatorio = {
       recorrenteId: unknown;
     }>;
   };
+  metas: { migradas: number; puladasTipoReserva: number };
+  reserva: { migrada: boolean; jaExistiaNoTenant: boolean };
+  reservaMovimentos: { totalNaPlanilha: number; migrados: number; pessoaSemMatch: string[] };
 };
 
 function uso(msg?: string): never {
@@ -193,7 +234,7 @@ async function main() {
   const caminho = resolve(arquivoArg);
   const workbook = XLSX.readFile(caminho, { cellDates: true });
 
-  const SHEETS_MIGRADAS = ["Pessoas", "Categorias", "Lancamentos"];
+  const SHEETS_MIGRADAS = ["Pessoas", "Categorias", "Lancamentos", "Metas", "Reserva", "ReservaMovimentos"];
   const abasNaoMigradas: Record<string, number> = {};
   for (const nome of workbook.SheetNames) {
     if (SHEETS_MIGRADAS.includes(nome)) continue;
@@ -209,6 +250,15 @@ async function main() {
     : [];
   const lancamentosLegado: LinhaLancamentoLegado[] = workbook.Sheets["Lancamentos"]
     ? XLSX.utils.sheet_to_json(workbook.Sheets["Lancamentos"])
+    : [];
+  const metasLegado: LinhaMetaLegado[] = workbook.Sheets["Metas"]
+    ? XLSX.utils.sheet_to_json(workbook.Sheets["Metas"])
+    : [];
+  const reservaLegado: LinhaReservaLegado[] = workbook.Sheets["Reserva"]
+    ? XLSX.utils.sheet_to_json(workbook.Sheets["Reserva"])
+    : [];
+  const reservaMovLegado: LinhaReservaMovimentoLegado[] = workbook.Sheets["ReservaMovimentos"]
+    ? XLSX.utils.sheet_to_json(workbook.Sheets["ReservaMovimentos"])
     : [];
 
   console.log(`Arquivo: ${caminho}`);
@@ -280,6 +330,9 @@ async function main() {
       tipoDesconhecido: [],
       cartaoOuRecorrenteParaRelinkarDepoisDeR72: [],
     },
+    metas: { migradas: 0, puladasTipoReserva: 0 },
+    reserva: { migrada: false, jaExistiaNoTenant: false },
+    reservaMovimentos: { totalNaPlanilha: reservaMovLegado.length, migrados: 0, pessoaSemMatch: [] },
   };
 
   // ---- Pessoas ----
@@ -418,6 +471,104 @@ async function main() {
     }
   }
 
+  // ---- Metas (0007) ----
+  // O legado já separa reserva de meta comum na própria planilha (ver
+  // cabeçalho da aba Metas no app: só tipo='meta' chega aqui — reserva
+  // vira as abas Reserva/ReservaMovimentos à parte), mas não confia cegamente
+  // nisso: se algum arquivo antigo ainda tiver Tipo='reserva' solto em
+  // Metas, pula (relatado), não migra como meta comum por engano.
+  const metasExistentes = await listMetas(tenantId);
+  const nomeMetaExistente = new Set(metasExistentes.map((m) => m.nome.trim().toLowerCase()));
+  for (const m of metasLegado) {
+    const nome = (m.Nome ?? "").toString().trim();
+    if (!nome) continue;
+    if ((m.Tipo ?? "meta").toString().trim().toLowerCase() === "reserva") {
+      relatorio.metas.puladasTipoReserva++;
+      continue;
+    }
+    if (nomeMetaExistente.has(nome.toLowerCase())) continue; // já migrada numa rodada anterior
+    if (confirmar) {
+      await createMeta(tenantId, {
+        nome,
+        valorAlvo: String(Math.abs(Number(m.Alvo) || 0) || 1), // check(valor_alvo>0) no banco — 0 viraria erro
+        valorAtual: String(Math.max(0, Number(m.Atual) || 0)),
+        prazo: normData(m.Prazo) || undefined,
+      });
+      nomeMetaExistente.add(nome.toLowerCase());
+    }
+    relatorio.metas.migradas++;
+  }
+
+  // ---- Reserva + ReservaMovimentos (0007) ----
+  // O legado só tem 1 reserva por planilha (state.reserva = {alvo,prazo},
+  // não uma lista) — migra pra 1 linha em reservas_emergencia com nome
+  // fixo, e todos os movimentos da aba ReservaMovimentos apontando pra
+  // ela. Pessoa é texto livre no legado: casa por nome (case-insensitive)
+  // com uma pessoa já migrada; sem match, fica null (nunca inventa).
+  const NOME_RESERVA_MIGRADA = "Reserva de emergência (migrada)";
+  if (reservaLegado.length > 0 || reservaMovLegado.length > 0) {
+    const reservasExistentes = await listReservas(tenantId);
+    let reserva = reservasExistentes.find((r) => r.nome === NOME_RESERVA_MIGRADA);
+    if (reserva) {
+      relatorio.reserva.jaExistiaNoTenant = true;
+    } else if (confirmar) {
+      const linha = reservaLegado[0];
+      reserva = await createReserva(tenantId, {
+        nome: NOME_RESERVA_MIGRADA,
+        valorAlvo: linha?.Alvo ? String(Math.abs(Number(linha.Alvo) || 0)) : undefined,
+        prazo: linha ? normData(linha.Prazo) || undefined : undefined,
+      });
+      relatorio.reserva.migrada = true;
+    } else {
+      relatorio.reserva.migrada = true; // dry-run: seria criada
+    }
+
+    // Em dry-run sem reserva existente ainda, não há reserva.id real pra
+    // contar movimentos existentes — mas o loop abaixo só usa reserva.id
+    // de verdade dentro do `if (confirmar)`, então segue contando quantos
+    // SERIAM migrados mesmo sem reserva real ainda.
+    if (reserva || !confirmar) {
+      const movimentosExistentes = reserva && confirmar ? await listMovimentosReserva(tenantId, reserva.id) : [];
+      const assinatura = (m: { data: string; tipo: string; valor: string; origem: string | null; local: string | null }) =>
+        `${m.data}|${m.tipo}|${Number(m.valor).toFixed(2)}|${m.origem ?? ""}|${m.local ?? ""}`;
+      const assinaturasExistentes = new Set(movimentosExistentes.map(assinatura));
+
+      for (const r of reservaMovLegado) {
+        const dataIso = normData(r.Data);
+        if (!dataIso) continue; // mesma regra de Lancamentos: nunca inventa data
+
+        const tipoLegado = (r.Tipo ?? "Aporte").toString().trim().toLowerCase();
+        const tipo = tipoLegado === "retirada" ? "retirada" : "aporte";
+        const valor = Math.abs(Number(r.Valor) || 0);
+        if (valor <= 0) continue; // check(valor>0) no banco
+
+        const origem = (r.Origem ?? "").toString().trim() || null;
+        const local = (r.Local ?? "").toString().trim() || null;
+        const assinaturaLinha = assinatura({ data: dataIso, tipo, valor: valor.toFixed(2), origem, local });
+        if (assinaturasExistentes.has(assinaturaLinha)) continue; // já migrado numa rodada anterior
+
+        const nomePessoa = (r.Pessoa ?? "").toString().trim().toLowerCase();
+        const pessoaId = nomePessoa ? pessoaIdPorNome.get(nomePessoa) : undefined;
+        if (nomePessoa && !pessoaId) relatorio.reservaMovimentos.pessoaSemMatch.push(nomePessoa);
+
+        if (confirmar && reserva) {
+          await createMovimentoReserva(tenantId, {
+            reservaId: reserva.id,
+            data: dataIso,
+            tipo,
+            valor: valor.toFixed(2),
+            origem: origem || undefined,
+            local: local || undefined,
+            pessoaId: pessoaId || undefined,
+            observacao: (r.Observacao ?? "").toString().trim() || undefined,
+          });
+          assinaturasExistentes.add(assinaturaLinha);
+        }
+        relatorio.reservaMovimentos.migrados++;
+      }
+    }
+  }
+
   writeFileSync(resolve(relatorioPath), JSON.stringify(relatorio, null, 2), "utf-8");
 
   console.log(`\n${confirmar ? "MIGRAÇÃO CONCLUÍDA" : "DRY-RUN (nada foi gravado — rode com --confirmar pra gravar)"}`);
@@ -435,6 +586,13 @@ async function main() {
       semData: relatorio.lancamentos.semData.length,
       tipoDesconhecido: relatorio.lancamentos.tipoDesconhecido.length,
       pendenteCartaoOuRecorrente: relatorio.lancamentos.cartaoOuRecorrenteParaRelinkarDepoisDeR72.length,
+    },
+    metas: relatorio.metas,
+    reserva: relatorio.reserva,
+    reservaMovimentos: {
+      total: relatorio.reservaMovimentos.totalNaPlanilha,
+      migrados: relatorio.reservaMovimentos.migrados,
+      pessoaSemMatch: relatorio.reservaMovimentos.pessoaSemMatch.length,
     },
   });
   console.log(`\nRelatório completo (inclui SalarioFixo/RendaVariavel e tudo mais sem coluna ainda) em: ${relatorioPath}`);

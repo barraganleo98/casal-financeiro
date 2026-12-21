@@ -43,6 +43,9 @@ export default async function LancamentosPage() {
           <a href="/recorrentes" className="text-sm underline">
             Recorrentes →
           </a>
+          <a href="/metas" className="text-sm underline">
+            Metas &amp; Reserva →
+          </a>
         </div>
       </header>
 

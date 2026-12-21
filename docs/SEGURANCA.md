@@ -380,5 +380,55 @@ colunas `pessoas.entidade_padrao_id`/`pessoas.conta_bancaria_padrao_id`
 policies já documentadas — não deveria precisar de mudança no SCHEMA.md,
 mas vale o dono conferir.
 
+### R7.2 (metas + reserva de emergência) — três tabelas novas
+
+`supabase/migrations/0007_metas_reserva.sql` cria `metas` (meta comum,
+igual sempre foi no app legado: `valor_atual` guardado direto, ajustado
+por "guardar"/"retirar", sem histórico) e `reservas_emergencia` +
+`reserva_movimentos` (histórico de aporte/retirada com origem e local —
+porta `legacy/reserva-emergencia-e-whatsapp.md` seção 2, já implementado
+no app legado como as abas `Reserva`/`ReservaMovimentos`). Duas tabelas
+separadas pra reserva (não uma `metas.tipo`) porque o comportamento é
+bem diferente: o total da reserva é **calculado** a partir dos
+movimentos, nunca guardado solto — é exatamente o problema que o
+documento de design aponta no modelo antigo ("não existe histórico...
+é só um número") e corrige. `reservas_emergencia` permite mais de uma
+reserva por tenant (o documento de design deixava isso em aberto; o
+próprio modelo que ele propõe, com `MetaID` linkando o movimento a uma
+reserva, já responde que sim).
+
+Mesmo padrão de RLS das demais tabelas desta sessão: `tenant_isolation`
++ `tenant_isolation_app_guc`, esta já escrita direto com a guarda
+`nullif(...)::uuid` da 0006 (as tabelas desta 0007 nunca tiveram a
+versão quebrada — só as que já existiam antes da 0006 precisaram do
+fix).
+
+`app/scripts/migrar-legado-xlsx.ts` (R7.1) ganhou a segunda parte que o
+próprio cabeçalho dele já prometia: migra `Metas`/`Reserva`/
+`ReservaMovimentos` do .xlsx real pras tabelas novas, casando `Pessoa`
+(texto livre no legado) por nome com uma pessoa já migrada — sem match,
+fica `null`, nunca inventa. Continua sem migrar `Recorrentes` (a tabela
+já existe desde a prioridade 1, mas a migração de planilha pra ela
+precisaria do mesmo tipo de mapa Conta/Pessoa→entidade/conta_bancaria
+que `Lancamentos` exige, e isso ficou de fora desta rodada por escopo —
+documentado no cabeçalho do script), nem `Orcamento`/`Investimentos`/
+`Patrimonio`/`Cartoes` (sem tabela ainda).
+
+Validado ao vivo contra Postgres real com `app_runtime`: criar/ajustar/
+remover meta (incluindo travar em zero ao tentar retirar mais do que
+tem), criar reserva, registrar aporte/retirada com origem/local/pessoa,
+total calculado a partir dos movimentos, média de despesas dos últimos
+3 meses fechados (excluindo corretamente o mês corrente — testado com
+lançamentos de setembro/outubro/novembro somando certo e um lançamento
+de dezembro, mês corrente na data do teste, ficando de fora). Também
+validado `next build` de produção (rota `/metas` compila e gera página
+sem erro) e o script de migração ponta a ponta com um .xlsx sintético
+(descoberta → dry-run → confirmar → confirmar de novo pra provar
+idempotência: segunda rodada não duplica nada).
+
+**`docs/SCHEMA.md` não foi tocado** (mesma regra de R6.1/R6.2) — o dono
+do produto precisa atualizar esse arquivo manualmente pra incluir as
+tabelas `metas`, `reservas_emergencia` e `reserva_movimentos`.
+
 Nenhuma mudança de Status em `docs/REQUISITOS.md` foi feita a partir deste
 documento — essa coluna é exclusiva do A3 (ver topo do arquivo).
