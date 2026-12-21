@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUsuario } from "@/lib/auth";
 import { listLancamentosParaRelatorioCompleto } from "@/db/queries/relatorios";
+import { escaparCampoCsv } from "@/lib/relatorios/csv";
 
 /** R5.7: pacote de exportação pro contador — CSV com o que o lançamento tem,
  * por entidade e ano. Ainda não é um "pacote" completo (DRE formatado,
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     "categoria",
     "pagamento",
   ];
-  const escapar = (valor: string | null) => `"${(valor ?? "").replace(/"/g, '""')}"`;
+  const escapar = escaparCampoCsv;
   const csv = [
     cabecalho.join(","),
     ...linhas.map((l) =>
