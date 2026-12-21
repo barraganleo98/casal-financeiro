@@ -19,6 +19,8 @@ assim que o cliente mandar um extrato de exemplo.
 
 import re
 
+from bancos._comum import extrair_contraparte
+
 CODIGO = "000"
 NOME = "Layout genérico (texto simples, data + descrição + valor)"
 FORMATOS = ["pdf"]
@@ -57,6 +59,34 @@ def reconhece(texto: str) -> bool:
     return sum(1 for _ in _linhas_validas(texto)) >= 2
 
 
+# R2.6: linhas de saldo têm a MESMA forma numérica de um lançamento (valor
+# em BRL no fim da linha) — por isso já eram excluídas de _linhas_validas
+# via _IGNORAR, pra não virar lançamento fantasma. Aqui, as mesmas linhas
+# ignoradas são lidas de novo, só pra extrair o valor, não pra lançar.
+_SALDO_ANTERIOR = re.compile(r"SALDO\s+ANTERIOR.*?(-?[\d.]*\d,\d{2})", re.IGNORECASE)
+_SALDO_FINAL = re.compile(r"SALDO\s+(?:ATUAL|FINAL).*?(-?[\d.]*\d,\d{2})", re.IGNORECASE)
+
+
+def saldos(texto: str) -> dict:
+    """Saldo inicial/final, só quando o extrato tem uma linha "SALDO
+    ANTERIOR"/"SALDO ATUAL"/"SALDO FINAL" explícita — sem isso, fica None
+    (não inventa um valor que o extrato não mostrou)."""
+    inicial = None
+    final = None
+    for linha in texto.splitlines():
+        linha = linha.strip()
+        if inicial is None:
+            m = _SALDO_ANTERIOR.search(linha)
+            if m:
+                inicial = _valor_para_float(m.group(1))
+                continue
+        if final is None:
+            m = _SALDO_FINAL.search(linha)
+            if m:
+                final = _valor_para_float(m.group(1))
+    return {"inicial": inicial, "final": final}
+
+
 def extrair(texto: str) -> list[dict]:
     lancamentos = []
     for pagina_num, linha_texto in enumerate(texto.splitlines(), start=1):
@@ -68,7 +98,7 @@ def extrair(texto: str) -> list[dict]:
             continue
 
         descricao = m.group("descricao").strip()
-        contraparte = _extrair_contraparte(descricao)
+        contraparte = extrair_contraparte(descricao)
 
         lancamentos.append(
             {
@@ -82,15 +112,3 @@ def extrair(texto: str) -> list[dict]:
             }
         )
     return lancamentos
-
-
-_CNPJ_OU_CPF = re.compile(r"\b(\d{14}|\d{11})\b")
-
-
-def _extrair_contraparte(descricao: str) -> dict | None:
-    m = _CNPJ_OU_CPF.search(descricao)
-    if not m:
-        return None
-    documento = m.group(1)
-    nome = descricao.replace(documento, "").strip()
-    return {"nome": nome, "documento": documento}

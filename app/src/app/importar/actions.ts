@@ -5,6 +5,7 @@ import { requireUsuario } from "@/lib/auth";
 import { getEntidade } from "@/db/queries/entidades";
 import { getContaBancaria } from "@/db/queries/contas-bancarias";
 import { importarArquivo, type ResultadoImportacao } from "@/lib/importacao/importar";
+import { formatoPorExtensao } from "@/lib/importacao/formato";
 import { registrarAcesso } from "@/lib/auditoria/log";
 
 export type ImportarState = { resultado?: ResultadoImportacao; erro?: string };
@@ -23,6 +24,11 @@ export async function importarAction(
     return { erro: "Escolha entidade, conta e um arquivo." };
   }
 
+  const formato = formatoPorExtensao(arquivo.name);
+  if (!formato) {
+    return { erro: "Formato de arquivo não reconhecido — use .pdf, .ofx ou .csv." };
+  }
+
   const entidade = await getEntidade(usuario.tenantId, entidadeId);
   if (!entidade) return { erro: "Entidade inválida." };
 
@@ -36,7 +42,7 @@ export async function importarAction(
       entidadeId,
       contaBancariaId,
       arquivo,
-      formato: "pdf",
+      formato,
     });
     await registrarAcesso({
       tenantId: usuario.tenantId,

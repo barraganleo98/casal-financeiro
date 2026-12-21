@@ -43,7 +43,9 @@ export function ImportarForm({ entidades, contas }: { entidades: Entidade[]; con
         ))}
       </select>
 
-      <input type="file" name="arquivo" accept="application/pdf" required className="text-sm" />
+      {/* R2.2: PDF, OFX e CSV — o formato é detectado pela extensão do
+          arquivo em actions.ts, não escolhido aqui (ver importarAction). */}
+      <input type="file" name="arquivo" accept=".pdf,.ofx,.csv" required className="text-sm" />
 
       {state.erro && <p className="text-sm text-red-600">{state.erro}</p>}
       {state.resultado && !state.resultado.sucesso && state.resultado.erro === "arquivo_ja_importado" && (

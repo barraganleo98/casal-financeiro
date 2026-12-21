@@ -61,6 +61,58 @@ class TestModuloGenerico:
         assert lancamentos[0]["valor"] == 1500.00
 
 
+class TestSaldosGenerico:
+    """R2.6."""
+
+    def test_sem_linha_de_saldo_fica_none_nos_dois(self):
+        texto = "\n".join(EXTRATO_EXEMPLO[2:])  # sem a linha SALDO ANTERIOR
+        assert generico.saldos(texto) == {"inicial": None, "final": None}
+
+    def test_le_saldo_anterior_e_atual(self):
+        texto = "\n".join(
+            [
+                "SALDO ANTERIOR ........ 1.234,56",
+                "05/03/2026 PIX RECEBIDO BARBEARIA DO ZE 12345678000190 350,00",
+                "06/03/2026 COMPRA CARTAO MERCADO SAO PAULO -89,90",
+                "SALDO ATUAL ........ 1.494,66",
+            ]
+        )
+        assert generico.saldos(texto) == {"inicial": 1234.56, "final": 1494.66}
+
+    def test_endpoint_confere_saldo_quando_bate(self):
+        linhas = [
+            "SALDO ANTERIOR ........ 1.234,56",
+            "05/03/2026 PIX RECEBIDO BARBEARIA DO ZE 12345678000190 350,00",
+            "06/03/2026 COMPRA CARTAO MERCADO SAO PAULO -89,90",
+            "SALDO FINAL ........ 1.494,66",
+        ]
+        pdf_bytes = _gerar_pdf(linhas)
+        resposta = TestClient(app).post(
+            "/parse",
+            files={"arquivo": ("extrato.pdf", pdf_bytes, "application/pdf")},
+            data={"formato": "pdf"},
+        )
+        corpo = resposta.json()
+        assert corpo["saldos"] == {"inicial": 1234.56, "final": 1494.66}
+        assert corpo["saldo_conferido"] is True
+
+    def test_endpoint_nao_confere_saldo_quando_nao_bate(self):
+        linhas = [
+            "SALDO ANTERIOR ........ 1.234,56",
+            "05/03/2026 PIX RECEBIDO BARBEARIA DO ZE 12345678000190 350,00",
+            "06/03/2026 COMPRA CARTAO MERCADO SAO PAULO -89,90",
+            "SALDO FINAL ........ 9.999,99",
+        ]
+        pdf_bytes = _gerar_pdf(linhas)
+        resposta = TestClient(app).post(
+            "/parse",
+            files={"arquivo": ("extrato.pdf", pdf_bytes, "application/pdf")},
+            data={"formato": "pdf"},
+        )
+        corpo = resposta.json()
+        assert corpo["saldo_conferido"] is False
+
+
 class TestEndpointParse:
     def setup_method(self):
         self.client = TestClient(app)
@@ -78,8 +130,13 @@ class TestEndpointParse:
         assert len(corpo["lancamentos"]) == 3
         assert corpo["periodo"]["inicio"] == "2026-03-05"
         assert corpo["periodo"]["fim"] == "2026-03-10"
-        assert corpo["saldos"] == {"inicial": None, "final": None}
+        # R2.6: EXTRATO_EXEMPLO tem "SALDO ANTERIOR ... 1.234,56" — extraído
+        # agora; não tem linha de saldo final, por isso fica None e
+        # saldo_conferido não dá pra confirmar.
+        assert corpo["saldos"] == {"inicial": 1234.56, "final": None}
+        assert corpo["saldo_conferido"] is False
         assert corpo["log"]["paginas"] == 1
+        assert corpo["log"]["ocr_usado"] is False
 
         primeiro = corpo["lancamentos"][0]
         esperado = hash_parcial("2026-03-05", 35000, primeiro["descricao_original"])
