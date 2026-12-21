@@ -30,9 +30,14 @@ export default async function LancamentosPage() {
     <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-bold">Lançamentos</h1>
-        <a href="/entidades" className="text-sm underline">
-          ← Entidades
-        </a>
+        <div className="flex gap-4">
+          <a href="/entidades" className="text-sm underline">
+            ← Entidades
+          </a>
+          <a href="/classificacao" className="text-sm underline">
+            Classificação →
+          </a>
+        </div>
       </header>
 
       {entidades.length === 0 ? (

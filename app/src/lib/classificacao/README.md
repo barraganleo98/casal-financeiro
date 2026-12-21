@@ -1,20 +1,28 @@
 # src/lib/classificacao/
 
-Motor de regras de classificação contábil (`docs/REQUISITOS.md` R3.1-R3.6):
+Motor de regras de classificação contábil (`docs/REQUISITOS.md` R3.1-R3.6).
 
-- Aplica `regras_classificacao` (descrição, contraparte, valor, entidade) a
-  cada lançamento novo, na ordem de `prioridade`.
-- Calcula `confianca` e marca `revisado = false` quando abaixo do limiar, pra
-  cair na fila de revisão do R3.4.
-- Ajuste manual do usuário vira sinal de aprendizado (R3.5): incrementa
-  `acertos`/`erros` da regra usada, ou cria uma regra nova a partir da
-  correção quando nenhuma regra existente bateu.
-- Migração inicial: os `Apelidos` por categoria do bot do Telegram legado
-  (`legacy/casal-financeiro.html`, tela Categorias) viram as primeiras
-  `regras_classificacao` (R3.6) — ver também `categorias.apelidos` no schema,
-  que preserva o dado bruto migrado.
+- `engine.ts` — função pura `classificar(lancamento, regrasOrdenadas)`. Casa
+  `regras_classificacao` por entidade, valor (min/max), contraparte
+  (documento) e descrição (regex no texto cru OU substring na descrição
+  normalizada — ver comentário no código), na ordem de `prioridade`.
+  Calcula a `confianca` (R3.3) com suavização de Laplace sobre o histórico
+  `acertos`/`erros` da regra.
+- `aplicar.ts` — orquestração com banco:
+  - `aplicarRegrasEmLote(tenantId)`: roda o motor em todo lançamento
+    `nao_classificado` do tenant.
+  - `confirmarComAprendizado(tenantId, lancamentoId, escolha)`: usado pela
+    fila de revisão (R3.4, em `/classificacao`). Re-roda o motor pra achar
+    qual regra propôs a classificação atual (o schema não guarda esse
+    vínculo), dá o feedback (`acertos`/`erros`) nela, e se o usuário
+    corrigiu, nasce uma regra nova `origem='aprendida'` com match exato na
+    descrição normalizada e prioridade alta (R3.5).
+- Migração dos `Apelidos` do bot do Telegram legado
+  (`categorias.apelidos`) em `regras_classificacao` iniciais: ver
+  `migrarApelidosComoRegras` em `db/queries/regras-classificacao.ts` (R3.6).
 
-Consome só o que `parser/` devolve (ver `docs/API_CONTRACT.md`) — nunca
-decide layout de banco nem extração de texto, isso é trabalho do parser.
+O limiar de confiança que decide quem cai na fila de revisão é
+`LIMIAR_CONFIANCA` em `engine.ts` (0.7).
 
-Ainda vazio — implementação é trabalho da sessão A1.
+Consome só o que já está em `lancamentos` — nunca decide layout de banco
+nem extração de texto (isso é trabalho do parser, `docs/API_CONTRACT.md`).
