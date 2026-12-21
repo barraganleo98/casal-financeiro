@@ -4,6 +4,7 @@ import { withTenant } from "@/db/tenant";
 import { lancamentos, contrapartes, type classificacaoContabil } from "@/db/schema";
 import { hashDedup, hashParcial, valorEmCentavos } from "@/lib/dedup/normalizar";
 import { LIMIAR_CONFIANCA } from "@/lib/classificacao/engine";
+import { decifrarDocumento } from "@/lib/criptografia/documento";
 
 export async function listLancamentos(tenantId: string, entidadeId?: string) {
   const condicoes = entidadeId
@@ -16,19 +17,23 @@ export async function listLancamentos(tenantId: string, entidadeId?: string) {
 /** Lançamentos ainda não classificados (classificacao='nao_classificado'), com a
  * contraparte (se houver) pra alimentar o motor de regras (R3.2). */
 export async function listParaClassificar(tenantId: string) {
-  return withTenant(tenantId, (tx) =>
+  const linhas = await withTenant(tenantId, (tx) =>
     tx
       .select({
         id: lancamentos.id,
         entidadeId: lancamentos.entidadeId,
         valor: lancamentos.valor,
         descricaoOriginal: lancamentos.descricaoOriginal,
-        contraparteDocumento: contrapartes.documento,
+        contraparteDocumentoCifrado: contrapartes.documentoCifrado,
       })
       .from(lancamentos)
       .leftJoin(contrapartes, eq(lancamentos.contraparteId, contrapartes.id))
       .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.classificacao, "nao_classificado"))),
   );
+  return linhas.map(({ contraparteDocumentoCifrado, ...resto }) => ({
+    ...resto,
+    contraparteDocumento: contraparteDocumentoCifrado ? decifrarDocumento(contraparteDocumentoCifrado) : null,
+  }));
 }
 
 /** Igual a listParaClassificar, mas pra UM lançamento específico, independente
@@ -42,7 +47,7 @@ export async function getLancamentoParaClassificar(tenantId: string, lancamentoI
         entidadeId: lancamentos.entidadeId,
         valor: lancamentos.valor,
         descricaoOriginal: lancamentos.descricaoOriginal,
-        contraparteDocumento: contrapartes.documento,
+        contraparteDocumentoCifrado: contrapartes.documentoCifrado,
         classificacaoAtual: lancamentos.classificacao,
         categoriaIdAtual: lancamentos.categoriaId,
       })
@@ -51,7 +56,12 @@ export async function getLancamentoParaClassificar(tenantId: string, lancamentoI
       .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.id, lancamentoId)))
       .limit(1),
   );
-  return lanc;
+  if (!lanc) return lanc;
+  const { contraparteDocumentoCifrado, ...resto } = lanc;
+  return {
+    ...resto,
+    contraparteDocumento: contraparteDocumentoCifrado ? decifrarDocumento(contraparteDocumentoCifrado) : null,
+  };
 }
 
 export async function aplicarClassificacao(

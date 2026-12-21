@@ -114,13 +114,17 @@ export const entidades = pgTable(
     tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
     nome: text("nome").notNull(),
     tipo: tipoEntidade("tipo").notNull(),
-    documento: text("documento"), // CNPJ ou CPF, só dígitos
+    // R6.2: cifrado (AES-256-GCM, app/src/lib/criptografia/documento.ts) —
+    // nunca o CNPJ/CPF em claro. documentoHash é o HMAC determinístico
+    // usado pra comparação exata/unique (ver migration 0003).
+    documentoCifrado: text("documento_cifrado"),
+    documentoHash: text("documento_hash"),
     pessoaId: uuid("pessoa_id").references(() => pessoas.id),
     regimeTributario: text("regime_tributario"), // MEI | SN | LP | null p/ PF
     ativo: boolean("ativo").notNull().default(true),
   },
   (t) => ({
-    tenantDocumentoUnique: unique().on(t.tenantId, t.documento),
+    tenantDocumentoHashUnique: unique().on(t.tenantId, t.documentoHash),
   }),
 );
 
@@ -147,11 +151,13 @@ export const contrapartes = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
     nome: text("nome").notNull(),
-    documento: text("documento"), // CNPJ/CPF quando o extrato traz
+    // R6.2: cifrado — mesmo esquema de entidades.documentoCifrado/documentoHash acima.
+    documentoCifrado: text("documento_cifrado"),
+    documentoHash: text("documento_hash"),
     entidadePropriaId: uuid("entidade_propria_id").references(() => entidades.id), // preenchido = é conta do próprio usuário
   },
   (t) => ({
-    tenantDocumentoUnique: unique().on(t.tenantId, t.documento),
+    tenantDocumentoHashUnique: unique().on(t.tenantId, t.documentoHash),
   }),
 );
 

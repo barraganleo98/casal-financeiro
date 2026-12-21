@@ -2,10 +2,10 @@
 
 import { useActionState, useState } from "react";
 import type { InferSelectModel } from "drizzle-orm";
-import type { entidades, contasBancarias, categorias } from "@/db/schema";
+import type { contasBancarias, categorias } from "@/db/schema";
+import type { Entidade } from "@/db/queries/entidades";
 import { criarLancamentoAction, type LancamentoActionState } from "./actions";
 
-type Entidade = InferSelectModel<typeof entidades>;
 type ContaBancaria = InferSelectModel<typeof contasBancarias>;
 type Categoria = InferSelectModel<typeof categorias>;
 

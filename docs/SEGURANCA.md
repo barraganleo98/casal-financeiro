@@ -135,26 +135,61 @@ mesmo com aprovação verbal nesta conversa. O dono do produto precisa
 atualizar esse arquivo manualmente pra documentar o role `app_runtime`/
 `app_maintenance` e as policies `*_app_guc`/`tenant_id_do_usuario_logado()`.
 
-### R6.2 (criptografia em repouso) — aprovado, ainda não implementado
+### R6.2 (criptografia em repouso) — implementado
 
 Aprovado pelo dono do produto junto com R6.1 ("Sim, aprovo — pode
-implementar"), mas ainda não feito — decisão de qual abordagem usar
-(determinística/HMAC vs. não-determinística, ver trade-off abaixo) ainda
-não foi tomada. Fica como próximo passo (ver lista de pendências).
+implementar"). Implementado em `supabase/migrations/0003_criptografia_documento.sql`
+(migration nova) + `app/src/lib/criptografia/documento.ts` +
+`app/src/db/schema.ts` + retrofit de `db/queries/entidades.ts`,
+`contrapartes.ts` e `lancamentos.ts`.
 
-- **R6.2 (criptografia em repouso)**: nenhuma coluna sensível é cifrada em
-  aplicação; a única extensão instalada é `pgcrypto`, usada só pra
-  `gen_random_uuid()`, não pra `pgp_sym_encrypt`. Depende inteiramente de
-  criptografia de disco do provedor (Supabase gerenciado), que este
-  repositório não controla nem documenta.
+`documento` (CPF/CNPJ) em `entidades`/`contrapartes` é usado em
+comparação EXATA de verdade (`findOrCreateContraparte` liga
+`entidadePropriaId` quando o documento bate, e há `unique(tenant_id,
+documento)` na migration original) — cifra não-determinística (a única
+forma correta de cifrar em repouso) quebra esse match direto. Resolvido
+com DUAS colunas por tabela em vez de uma:
 
-  Candidato óbvio a cifrar seria `documento` (CPF/CNPJ) em `entidades` e
-  `contrapartes` — mas esse campo é usado em comparação exata de verdade
-  (`findOrCreateContraparte` liga `entidadePropriaId` quando o documento
-  bate, e há `unique (tenant_id, documento)` na migration): cifrar com uma
-  cifra não-determinística quebra esse match; cifrar com determinística
-  (ex. HMAC) enfraquece a proteção e ainda exige mudar constraint/índice —
-  de novo, decisão de schema que não é minha pra tomar sozinho.
+- `documento_cifrado`: AES-256-GCM (autenticado — detecta adulteração),
+  IV aleatório por valor, feito inteiramente em
+  `app/src/lib/criptografia/documento.ts`. **A chave nunca entra numa
+  migration nem em qualquer arquivo versionado** — vem de
+  `DOCUMENTO_CIFRA_CHAVE` (env var, 32 bytes base64, ver
+  `app/.env.example`). Decifrado só na camada de query, na leitura — o
+  resto do app (`entidades/page.tsx`, formulários, `lib/classificacao/engine.ts`)
+  continua trabalhando com `documento` em claro em memória, só o que
+  fica gravado no Postgres é que muda.
+- `documento_hash`: HMAC-SHA256 determinístico do mesmo valor, derivado
+  da MESMA env var com label diferente (separação de domínio via HKDF) —
+  usado só pra comparação exata (`findOrCreateContraparte`, auto-link com
+  `entidades`) e pro `unique(tenant_id, documento_hash)` que substitui o
+  antigo `unique(tenant_id, documento)`. Não dá pra voltar pro documento
+  original a partir dele sozinho.
+
+**Validado ao vivo** contra Postgres real (0001+0002+0003 aplicadas,
+role `app_runtime`): `createEntidade` grava cifrado (confirmado por SQL
+cru — o valor armazenado não contém o CPF em claro), `getEntidade`/
+`listEntidades` decifram de volta corretamente, `findOrCreateContraparte`
+acha a contraparte existente e faz o auto-link com a entidade própria
+pelo hash (documento igual → mesmo registro reaproveitado; documento
+diferente → registro novo, sem colisão), e o motor de classificação
+(`engine.ts`) casa uma regra por `contraparte_documento` corretamente
+porque a query decifra o valor antes de comparar — nenhuma mudança
+precisou ser feita em `engine.ts` em si. `unique(tenant_id,
+documento_hash)` rejeitou duplicata de verdade (`23505`), confirmando que
+a constraint continua funcionando depois da troca de coluna.
+
+**Limitação conhecida, documentada de propósito**: `regras_classificacao.contraparte_documento`
+continua em claro — é um padrão que o usuário digita pra DEFINIR uma
+regra, não um registro de documento real de alguém armazenado por conta
+própria, e cifrar exigiria mudar o motor de matching pra comparar hash
+em vez de string. Fora do escopo desta rodada; fica como possível
+próximo passo se o dono do produto achar que vale a pena.
+
+**`docs/SCHEMA.md` não foi tocado** (mesma regra de R6.1) — o dono do
+produto precisa atualizar esse arquivo manualmente pra documentar
+`documento_cifrado`/`documento_hash` no lugar de `documento` em
+`entidades` e `contrapartes`.
 
 ### R6.3 (política de armazenamento do PDF) — política = não guardar
 
