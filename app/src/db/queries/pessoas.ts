@@ -24,9 +24,12 @@ export async function getPessoa(tenantId: string, pessoaId: string) {
   return pessoa;
 }
 
-export async function createPessoa(tenantId: string, nome: string) {
+export async function createPessoa(tenantId: string, nome: string, telegramChatId?: string) {
   const [criada] = await withTenant(tenantId, (tx) =>
-    tx.insert(pessoas).values({ tenantId, nome }).returning(),
+    tx
+      .insert(pessoas)
+      .values({ tenantId, nome, telegramChatId: telegramChatId || null })
+      .returning(),
   );
   return criada;
 }

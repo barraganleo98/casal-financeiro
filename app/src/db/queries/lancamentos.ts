@@ -6,6 +6,21 @@ import { hashDedup, hashParcial, valorEmCentavos } from "@/lib/dedup/normalizar"
 import { LIMIAR_CONFIANCA } from "@/lib/classificacao/engine";
 import { decifrarDocumento } from "@/lib/criptografia/documento";
 
+/**
+ * O driver postgres.js lança um PostgresError com `.code` de verdade, mas o
+ * Drizzle 0.45 embrulha isso num DrizzleQueryError cujo `.code` próprio não
+ * existe — o code real fica em `.cause.code` (confirmado rodando contra
+ * Postgres real, não mock: ver scripts/migrar-legado-xlsx.ts). Checar só
+ * `"code" in err` no erro de fora nunca bate, e a detecção de duplicata
+ * (R2.5 e a UI de lançamento manual) cairia sempre no `throw err` do catch
+ * em vez de tratar a duplicata — por isso olha os dois níveis.
+ */
+function eViolacaoDeUnicidade(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const code = (err as { code?: string }).code ?? (err.cause as { code?: string } | undefined)?.code;
+  return code === "23505";
+}
+
 export async function listLancamentos(tenantId: string, entidadeId?: string) {
   const condicoes = entidadeId
     ? and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.entidadeId, entidadeId))
@@ -168,7 +183,7 @@ export async function createLancamentoImportado(tenantId: string, dados: NovoLan
     );
     return criado;
   } catch (err: unknown) {
-    if (err instanceof Error && "code" in err && (err as { code?: string }).code === "23505") {
+    if (eViolacaoDeUnicidade(err)) {
       return null; // duplicata — contador de qtd_duplicada no caller
     }
     throw err;
@@ -195,6 +210,11 @@ export type NovoLancamentoManual = {
   descricao: string;
   categoriaId?: string;
   pagamento?: string;
+  // parcela ("1/3" etc.) não depende de nenhuma tabela ainda inexistente
+  // (diferente de cartaoId/recorrenteId, que ficam null até R7.2) — por
+  // isso dá pra migrar isso já no R7.1 (ver scripts/migrar-legado-xlsx.ts).
+  parcelaAtual?: number;
+  parcelaTotal?: number;
 };
 
 export class LancamentoDuplicadoError extends Error {
@@ -234,12 +254,14 @@ export async function createLancamentoManual(tenantId: string, dados: NovoLancam
           descricao: dados.descricao,
           descricaoOriginal: dados.descricao,
           pagamento: dados.pagamento || null,
+          parcelaAtual: dados.parcelaAtual ?? null,
+          parcelaTotal: dados.parcelaTotal ?? null,
         })
         .returning(),
     );
     return criado;
   } catch (err: unknown) {
-    if (err instanceof Error && "code" in err && (err as { code?: string }).code === "23505") {
+    if (eViolacaoDeUnicidade(err)) {
       throw new LancamentoDuplicadoError();
     }
     throw err;
