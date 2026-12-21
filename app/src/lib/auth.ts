@@ -1,8 +1,8 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
 import { usuarios } from "@/db/schema";
+import { withUsuario } from "@/db/tenant";
 import { createClient } from "@/lib/supabase/server";
 
 export type UsuarioAtual = {
@@ -15,10 +15,12 @@ export type UsuarioAtual = {
 
 /**
  * Resolve o usuário logado (Supabase Auth) para o tenant dele na tabela
- * `usuarios`. É a ÚNICA fonte de tenantId usada pelas queries Drizzle —
- * a conexão do Drizzle usa DATABASE_URL direto (bypassa RLS), então o
- * isolamento multi-tenant depende de toda query filtrar por este tenantId.
- * Redireciona pra /login se não houver sessão.
+ * `usuarios`. É a fonte de tenantId usada pelas queries Drizzle — toda
+ * query tenant-scoped filtra por esse tenantId E roda dentro de
+ * withTenant()/withUsuario() (R6.1), que seta app.tenant_id/app.usuario_id
+ * pra RLS (supabase/migrations/0002_rls_defesa_primaria.sql) ser a defesa
+ * primária, não só um filtro de aplicação. Redireciona pra /login se não
+ * houver sessão.
  */
 export async function requireUsuario(): Promise<UsuarioAtual> {
   const supabase = await createClient();
@@ -30,11 +32,9 @@ export async function requireUsuario(): Promise<UsuarioAtual> {
     redirect("/login");
   }
 
-  const [registro] = await db
-    .select()
-    .from(usuarios)
-    .where(eq(usuarios.id, user.id))
-    .limit(1);
+  const [registro] = await withUsuario(user.id, (tx) =>
+    tx.select().from(usuarios).where(eq(usuarios.id, user.id)).limit(1),
+  );
 
   if (!registro) {
     throw new Error(

@@ -1,7 +1,7 @@
 import "server-only";
 import { alias } from "drizzle-orm/pg-core";
 import { and, eq, isNull, or, inArray, desc } from "drizzle-orm";
-import { db } from "@/db";
+import { withTenant } from "@/db/tenant";
 import { conciliacoes, lancamentos, entidades, contrapartes } from "@/db/schema";
 import {
   encontrarCandidatos,
@@ -10,21 +10,23 @@ import {
 } from "@/lib/conciliacao/matching";
 
 async function carregarLadosCandidatos(tenantId: string): Promise<CandidatoLado[]> {
-  const linhas = await db
-    .select({
-      lancamentoId: lancamentos.id,
-      entidadeId: lancamentos.entidadeId,
-      entidadeTipo: entidades.tipo,
-      contaBancariaId: lancamentos.contaBancariaId,
-      data: lancamentos.data,
-      valor: lancamentos.valor,
-      classificacao: lancamentos.classificacao,
-      contraparteEntidadePropriaId: contrapartes.entidadePropriaId,
-    })
-    .from(lancamentos)
-    .innerJoin(entidades, eq(lancamentos.entidadeId, entidades.id))
-    .leftJoin(contrapartes, eq(lancamentos.contraparteId, contrapartes.id))
-    .where(and(eq(lancamentos.tenantId, tenantId), isNull(lancamentos.transferenciaParId)));
+  const linhas = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        lancamentoId: lancamentos.id,
+        entidadeId: lancamentos.entidadeId,
+        entidadeTipo: entidades.tipo,
+        contaBancariaId: lancamentos.contaBancariaId,
+        data: lancamentos.data,
+        valor: lancamentos.valor,
+        classificacao: lancamentos.classificacao,
+        contraparteEntidadePropriaId: contrapartes.entidadePropriaId,
+      })
+      .from(lancamentos)
+      .innerJoin(entidades, eq(lancamentos.entidadeId, entidades.id))
+      .leftJoin(contrapartes, eq(lancamentos.contraparteId, contrapartes.id))
+      .where(and(eq(lancamentos.tenantId, tenantId), isNull(lancamentos.transferenciaParId))),
+  );
 
   return linhas;
 }
@@ -33,18 +35,20 @@ async function carregarLadosCandidatos(tenantId: string): Promise<CandidatoLado[
  * entram de novo na busca de candidatos, pra não duplicar sugestão, nem na
  * lista de órfãos (eles já acharam par, só falta confirmar). */
 export async function idsJaEmConciliacaoAtiva(tenantId: string): Promise<Set<string>> {
-  const ativas = await db
-    .select({
-      saidaId: conciliacoes.lancamentoSaidaId,
-      entradaId: conciliacoes.lancamentoEntradaId,
-    })
-    .from(conciliacoes)
-    .where(
-      and(
-        eq(conciliacoes.tenantId, tenantId),
-        or(eq(conciliacoes.status, "sugerida"), eq(conciliacoes.status, "confirmada")),
+  const ativas = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        saidaId: conciliacoes.lancamentoSaidaId,
+        entradaId: conciliacoes.lancamentoEntradaId,
+      })
+      .from(conciliacoes)
+      .where(
+        and(
+          eq(conciliacoes.tenantId, tenantId),
+          or(eq(conciliacoes.status, "sugerida"), eq(conciliacoes.status, "confirmada")),
+        ),
       ),
-    );
+  );
 
   const ids = new Set<string>();
   for (const row of ativas) {
@@ -72,14 +76,16 @@ export async function gerarSugestoes(tenantId: string): Promise<number> {
   let criadas = 0;
   for (const candidato of candidatos) {
     try {
-      await db.insert(conciliacoes).values({
-        tenantId,
-        lancamentoSaidaId: candidato.saida.lancamentoId,
-        lancamentoEntradaId: candidato.entrada.lancamentoId,
-        score: candidato.score.toFixed(2),
-        natureza: candidato.natureza,
-        status: "sugerida",
-      });
+      await withTenant(tenantId, (tx) =>
+        tx.insert(conciliacoes).values({
+          tenantId,
+          lancamentoSaidaId: candidato.saida.lancamentoId,
+          lancamentoEntradaId: candidato.entrada.lancamentoId,
+          score: candidato.score.toFixed(2),
+          natureza: candidato.natureza,
+          status: "sugerida",
+        }),
+      );
       criadas++;
     } catch (err: unknown) {
       if (!(err instanceof Error && "code" in err && (err as { code?: string }).code === "23505")) {
@@ -105,29 +111,31 @@ const entidadeSaida = alias(entidades, "entidade_saida");
 const entidadeEntrada = alias(entidades, "entidade_entrada");
 
 export async function listConciliacoesPendentes(tenantId: string): Promise<ConciliacaoPendente[]> {
-  const rows = await db
-    .select({
-      id: conciliacoes.id,
-      score: conciliacoes.score,
-      natureza: conciliacoes.natureza,
-      saidaId: lancSaida.id,
-      saidaData: lancSaida.data,
-      saidaValor: lancSaida.valor,
-      saidaDescricao: lancSaida.descricao,
-      saidaEntidadeNome: entidadeSaida.nome,
-      entradaId: lancEntrada.id,
-      entradaData: lancEntrada.data,
-      entradaValor: lancEntrada.valor,
-      entradaDescricao: lancEntrada.descricao,
-      entradaEntidadeNome: entidadeEntrada.nome,
-    })
-    .from(conciliacoes)
-    .innerJoin(lancSaida, eq(lancSaida.id, conciliacoes.lancamentoSaidaId))
-    .innerJoin(entidadeSaida, eq(entidadeSaida.id, lancSaida.entidadeId))
-    .innerJoin(lancEntrada, eq(lancEntrada.id, conciliacoes.lancamentoEntradaId))
-    .innerJoin(entidadeEntrada, eq(entidadeEntrada.id, lancEntrada.entidadeId))
-    .where(and(eq(conciliacoes.tenantId, tenantId), eq(conciliacoes.status, "sugerida")))
-    .orderBy(desc(conciliacoes.score));
+  const rows = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        id: conciliacoes.id,
+        score: conciliacoes.score,
+        natureza: conciliacoes.natureza,
+        saidaId: lancSaida.id,
+        saidaData: lancSaida.data,
+        saidaValor: lancSaida.valor,
+        saidaDescricao: lancSaida.descricao,
+        saidaEntidadeNome: entidadeSaida.nome,
+        entradaId: lancEntrada.id,
+        entradaData: lancEntrada.data,
+        entradaValor: lancEntrada.valor,
+        entradaDescricao: lancEntrada.descricao,
+        entradaEntidadeNome: entidadeEntrada.nome,
+      })
+      .from(conciliacoes)
+      .innerJoin(lancSaida, eq(lancSaida.id, conciliacoes.lancamentoSaidaId))
+      .innerJoin(entidadeSaida, eq(entidadeSaida.id, lancSaida.entidadeId))
+      .innerJoin(lancEntrada, eq(lancEntrada.id, conciliacoes.lancamentoEntradaId))
+      .innerJoin(entidadeEntrada, eq(entidadeEntrada.id, lancEntrada.entidadeId))
+      .where(and(eq(conciliacoes.tenantId, tenantId), eq(conciliacoes.status, "sugerida")))
+      .orderBy(desc(conciliacoes.score)),
+  );
 
   return rows.map((r) => ({
     id: r.id,
@@ -151,11 +159,13 @@ export async function listConciliacoesPendentes(tenantId: string): Promise<Conci
 }
 
 export async function getConciliacao(tenantId: string, conciliacaoId: string) {
-  const [row] = await db
-    .select()
-    .from(conciliacoes)
-    .where(and(eq(conciliacoes.tenantId, tenantId), eq(conciliacoes.id, conciliacaoId)))
-    .limit(1);
+  const [row] = await withTenant(tenantId, (tx) =>
+    tx
+      .select()
+      .from(conciliacoes)
+      .where(and(eq(conciliacoes.tenantId, tenantId), eq(conciliacoes.id, conciliacaoId)))
+      .limit(1),
+  );
   return row;
 }
 
@@ -170,7 +180,7 @@ export async function confirmarConciliacao(tenantId: string, conciliacaoId: stri
 
   const classificacaoFinal = NATUREZA_PARA_CLASSIFICACAO[conciliacao.natureza ?? ""] ?? "transferencia_interna";
 
-  await db.transaction(async (tx) => {
+  await withTenant(tenantId, async (tx) => {
     await tx
       .update(conciliacoes)
       .set({ status: "confirmada", confirmadoPor: usuarioId, confirmadoEm: new Date() })
@@ -207,10 +217,12 @@ const NATUREZA_PARA_CLASSIFICACAO: Record<string, (typeof lancamentos.$inferSele
 };
 
 export async function rejeitarConciliacao(tenantId: string, conciliacaoId: string) {
-  await db
-    .update(conciliacoes)
-    .set({ status: "rejeitada" })
-    .where(and(eq(conciliacoes.tenantId, tenantId), eq(conciliacoes.id, conciliacaoId)));
+  await withTenant(tenantId, (tx) =>
+    tx
+      .update(conciliacoes)
+      .set({ status: "rejeitada" })
+      .where(and(eq(conciliacoes.tenantId, tenantId), eq(conciliacoes.id, conciliacaoId))),
+  );
 }
 
 /** R4.5: "órfãos" — lançamentos com cara de transferência (PIX/TED/DOC) que
@@ -218,18 +230,20 @@ export async function rejeitarConciliacao(tenantId: string, conciliacaoId: strin
  * simples pra chamar atenção do usuário, não uma classificação automática. */
 export async function listOrfaos(tenantId: string) {
   const [candidatos, jaAtivos] = await Promise.all([
-    db
-      .select()
-      .from(lancamentos)
-      .where(
-        and(
-          eq(lancamentos.tenantId, tenantId),
-          isNull(lancamentos.transferenciaParId),
-          inArray(lancamentos.pagamento, ["pix", "ted", "doc"]),
-        ),
-      )
-      .orderBy(desc(lancamentos.data))
-      .limit(200),
+    withTenant(tenantId, (tx) =>
+      tx
+        .select()
+        .from(lancamentos)
+        .where(
+          and(
+            eq(lancamentos.tenantId, tenantId),
+            isNull(lancamentos.transferenciaParId),
+            inArray(lancamentos.pagamento, ["pix", "ted", "doc"]),
+          ),
+        )
+        .orderBy(desc(lancamentos.data))
+        .limit(200),
+    ),
     idsJaEmConciliacaoAtiva(tenantId),
   ]);
 

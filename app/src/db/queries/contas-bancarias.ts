@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
-import { db } from "@/db";
 import { contasBancarias } from "@/db/schema";
+import { withTenant } from "@/db/tenant";
 
 export async function listContasBancarias(tenantId: string, entidadeId?: string) {
   const condicoes = entidadeId
@@ -12,15 +12,19 @@ export async function listContasBancarias(tenantId: string, entidadeId?: string)
       )
     : and(eq(contasBancarias.tenantId, tenantId), eq(contasBancarias.ativo, true));
 
-  return db.select().from(contasBancarias).where(condicoes).orderBy(contasBancarias.bancoNome);
+  return withTenant(tenantId, (tx) =>
+    tx.select().from(contasBancarias).where(condicoes).orderBy(contasBancarias.bancoNome),
+  );
 }
 
 export async function getContaBancaria(tenantId: string, contaId: string) {
-  const [conta] = await db
-    .select()
-    .from(contasBancarias)
-    .where(and(eq(contasBancarias.tenantId, tenantId), eq(contasBancarias.id, contaId)))
-    .limit(1);
+  const [conta] = await withTenant(tenantId, (tx) =>
+    tx
+      .select()
+      .from(contasBancarias)
+      .where(and(eq(contasBancarias.tenantId, tenantId), eq(contasBancarias.id, contaId)))
+      .limit(1),
+  );
   return conta;
 }
 
@@ -36,19 +40,21 @@ export type NovaContaBancaria = {
 };
 
 export async function createContaBancaria(tenantId: string, dados: NovaContaBancaria) {
-  const [criada] = await db
-    .insert(contasBancarias)
-    .values({
-      tenantId,
-      entidadeId: dados.entidadeId,
-      bancoNome: dados.bancoNome,
-      bancoCodigo: dados.bancoCodigo || null,
-      agencia: dados.agencia || null,
-      numero: dados.numero || null,
-      tipo: dados.tipo || "corrente",
-      saldoInicial: dados.saldoInicial || "0",
-      dataSaldoInicial: dados.dataSaldoInicial || null,
-    })
-    .returning();
+  const [criada] = await withTenant(tenantId, (tx) =>
+    tx
+      .insert(contasBancarias)
+      .values({
+        tenantId,
+        entidadeId: dados.entidadeId,
+        bancoNome: dados.bancoNome,
+        bancoCodigo: dados.bancoCodigo || null,
+        agencia: dados.agencia || null,
+        numero: dados.numero || null,
+        tipo: dados.tipo || "corrente",
+        saldoInicial: dados.saldoInicial || "0",
+        dataSaldoInicial: dados.dataSaldoInicial || null,
+      })
+      .returning(),
+  );
   return criada;
 }

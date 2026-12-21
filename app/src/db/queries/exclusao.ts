@@ -1,6 +1,6 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
+import { withTenant } from "@/db/tenant";
 import {
   tenants,
   usuarios,
@@ -34,27 +34,27 @@ import {
 /** Contagem por tabela antes de excluir — dry-run pro operador conferir
  * antes de rodar excluirDadosTenant() de verdade (ver script chamador). */
 export async function contarDadosTenant(tenantId: string) {
-  return {
-    conciliacoes: (await db.select().from(conciliacoes).where(eq(conciliacoes.tenantId, tenantId))).length,
-    log_acesso: (await db.select().from(logAcesso).where(eq(logAcesso.tenantId, tenantId))).length,
-    lancamentos: (await db.select().from(lancamentos).where(eq(lancamentos.tenantId, tenantId))).length,
+  return withTenant(tenantId, async (tx) => ({
+    conciliacoes: (await tx.select().from(conciliacoes).where(eq(conciliacoes.tenantId, tenantId))).length,
+    log_acesso: (await tx.select().from(logAcesso).where(eq(logAcesso.tenantId, tenantId))).length,
+    lancamentos: (await tx.select().from(lancamentos).where(eq(lancamentos.tenantId, tenantId))).length,
     regras_classificacao: (
-      await db.select().from(regrasClassificacao).where(eq(regrasClassificacao.tenantId, tenantId))
+      await tx.select().from(regrasClassificacao).where(eq(regrasClassificacao.tenantId, tenantId))
     ).length,
-    importacoes: (await db.select().from(importacoes).where(eq(importacoes.tenantId, tenantId))).length,
-    contrapartes: (await db.select().from(contrapartes).where(eq(contrapartes.tenantId, tenantId))).length,
+    importacoes: (await tx.select().from(importacoes).where(eq(importacoes.tenantId, tenantId))).length,
+    contrapartes: (await tx.select().from(contrapartes).where(eq(contrapartes.tenantId, tenantId))).length,
     contas_bancarias: (
-      await db.select().from(contasBancarias).where(eq(contasBancarias.tenantId, tenantId))
+      await tx.select().from(contasBancarias).where(eq(contasBancarias.tenantId, tenantId))
     ).length,
-    categorias: (await db.select().from(categorias).where(eq(categorias.tenantId, tenantId))).length,
-    entidades: (await db.select().from(entidades).where(eq(entidades.tenantId, tenantId))).length,
-    pessoas: (await db.select().from(pessoas).where(eq(pessoas.tenantId, tenantId))).length,
-    usuarios: (await db.select().from(usuarios).where(eq(usuarios.tenantId, tenantId))).length,
-  };
+    categorias: (await tx.select().from(categorias).where(eq(categorias.tenantId, tenantId))).length,
+    entidades: (await tx.select().from(entidades).where(eq(entidades.tenantId, tenantId))).length,
+    pessoas: (await tx.select().from(pessoas).where(eq(pessoas.tenantId, tenantId))).length,
+    usuarios: (await tx.select().from(usuarios).where(eq(usuarios.tenantId, tenantId))).length,
+  }));
 }
 
 export async function excluirDadosTenant(tenantId: string): Promise<void> {
-  await db.transaction(async (tx) => {
+  await withTenant(tenantId, async (tx) => {
     await tx.delete(conciliacoes).where(eq(conciliacoes.tenantId, tenantId));
     await tx.delete(logAcesso).where(eq(logAcesso.tenantId, tenantId));
     await tx.delete(lancamentos).where(eq(lancamentos.tenantId, tenantId));

@@ -1,6 +1,6 @@
 import "server-only";
 import { and, desc, eq, or, isNull, lt } from "drizzle-orm";
-import { db } from "@/db";
+import { withTenant } from "@/db/tenant";
 import { lancamentos, contrapartes, type classificacaoContabil } from "@/db/schema";
 import { hashDedup, hashParcial, valorEmCentavos } from "@/lib/dedup/normalizar";
 import { LIMIAR_CONFIANCA } from "@/lib/classificacao/engine";
@@ -10,45 +10,47 @@ export async function listLancamentos(tenantId: string, entidadeId?: string) {
     ? and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.entidadeId, entidadeId))
     : eq(lancamentos.tenantId, tenantId);
 
-  return db.select().from(lancamentos).where(condicoes).orderBy(desc(lancamentos.data));
+  return withTenant(tenantId, (tx) => tx.select().from(lancamentos).where(condicoes).orderBy(desc(lancamentos.data)));
 }
 
 /** Lançamentos ainda não classificados (classificacao='nao_classificado'), com a
  * contraparte (se houver) pra alimentar o motor de regras (R3.2). */
 export async function listParaClassificar(tenantId: string) {
-  return db
-    .select({
-      id: lancamentos.id,
-      entidadeId: lancamentos.entidadeId,
-      valor: lancamentos.valor,
-      descricaoOriginal: lancamentos.descricaoOriginal,
-      contraparteDocumento: contrapartes.documento,
-    })
-    .from(lancamentos)
-    .leftJoin(contrapartes, eq(lancamentos.contraparteId, contrapartes.id))
-    .where(
-      and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.classificacao, "nao_classificado")),
-    );
+  return withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        id: lancamentos.id,
+        entidadeId: lancamentos.entidadeId,
+        valor: lancamentos.valor,
+        descricaoOriginal: lancamentos.descricaoOriginal,
+        contraparteDocumento: contrapartes.documento,
+      })
+      .from(lancamentos)
+      .leftJoin(contrapartes, eq(lancamentos.contraparteId, contrapartes.id))
+      .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.classificacao, "nao_classificado"))),
+  );
 }
 
 /** Igual a listParaClassificar, mas pra UM lançamento específico, independente
  * da classificação atual — usado pra re-derivar qual regra o classificou
  * (ver lib/classificacao/aplicar.ts:confirmarComAprendizado). */
 export async function getLancamentoParaClassificar(tenantId: string, lancamentoId: string) {
-  const [lanc] = await db
-    .select({
-      id: lancamentos.id,
-      entidadeId: lancamentos.entidadeId,
-      valor: lancamentos.valor,
-      descricaoOriginal: lancamentos.descricaoOriginal,
-      contraparteDocumento: contrapartes.documento,
-      classificacaoAtual: lancamentos.classificacao,
-      categoriaIdAtual: lancamentos.categoriaId,
-    })
-    .from(lancamentos)
-    .leftJoin(contrapartes, eq(lancamentos.contraparteId, contrapartes.id))
-    .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.id, lancamentoId)))
-    .limit(1);
+  const [lanc] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        id: lancamentos.id,
+        entidadeId: lancamentos.entidadeId,
+        valor: lancamentos.valor,
+        descricaoOriginal: lancamentos.descricaoOriginal,
+        contraparteDocumento: contrapartes.documento,
+        classificacaoAtual: lancamentos.classificacao,
+        categoriaIdAtual: lancamentos.categoriaId,
+      })
+      .from(lancamentos)
+      .leftJoin(contrapartes, eq(lancamentos.contraparteId, contrapartes.id))
+      .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.id, lancamentoId)))
+      .limit(1),
+  );
   return lanc;
 }
 
@@ -61,35 +63,39 @@ export async function aplicarClassificacao(
     confianca: number;
   },
 ) {
-  await db
-    .update(lancamentos)
-    .set({
-      classificacao: resultado.classificacao,
-      categoriaId: resultado.categoriaId,
-      confianca: resultado.confianca.toFixed(2),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.id, lancamentoId)));
+  await withTenant(tenantId, (tx) =>
+    tx
+      .update(lancamentos)
+      .set({
+        classificacao: resultado.classificacao,
+        categoriaId: resultado.categoriaId,
+        confianca: resultado.confianca.toFixed(2),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.id, lancamentoId))),
+  );
 }
 
 /** R3.4: fila de revisão — não classificado, ou classificado com confiança
  * abaixo do limiar, e que ninguém confirmou/corrigiu ainda (revisado=false). */
 export async function listFilaRevisao(tenantId: string) {
-  return db
-    .select()
-    .from(lancamentos)
-    .where(
-      and(
-        eq(lancamentos.tenantId, tenantId),
-        eq(lancamentos.revisado, false),
-        or(
-          eq(lancamentos.classificacao, "nao_classificado"),
-          isNull(lancamentos.confianca),
-          lt(lancamentos.confianca, LIMIAR_CONFIANCA.toFixed(2)),
+  return withTenant(tenantId, (tx) =>
+    tx
+      .select()
+      .from(lancamentos)
+      .where(
+        and(
+          eq(lancamentos.tenantId, tenantId),
+          eq(lancamentos.revisado, false),
+          or(
+            eq(lancamentos.classificacao, "nao_classificado"),
+            isNull(lancamentos.confianca),
+            lt(lancamentos.confianca, LIMIAR_CONFIANCA.toFixed(2)),
+          ),
         ),
-      ),
-    )
-    .orderBy(desc(lancamentos.data));
+      )
+      .orderBy(desc(lancamentos.data)),
+  );
 }
 
 export async function confirmarClassificacao(
@@ -97,16 +103,18 @@ export async function confirmarClassificacao(
   lancamentoId: string,
   dados: { classificacao: (typeof classificacaoContabil.enumValues)[number]; categoriaId: string | null },
 ) {
-  await db
-    .update(lancamentos)
-    .set({
-      classificacao: dados.classificacao,
-      categoriaId: dados.categoriaId,
-      revisado: true,
-      confianca: "1.00", // confirmado por humano = confiança máxima
-      updatedAt: new Date(),
-    })
-    .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.id, lancamentoId)));
+  await withTenant(tenantId, (tx) =>
+    tx
+      .update(lancamentos)
+      .set({
+        classificacao: dados.classificacao,
+        categoriaId: dados.categoriaId,
+        revisado: true,
+        confianca: "1.00", // confirmado por humano = confiança máxima
+        updatedAt: new Date(),
+      })
+      .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.id, lancamentoId))),
+  );
 }
 
 export type NovoLancamentoImportado = {
@@ -127,25 +135,27 @@ export type NovoLancamentoImportado = {
 export async function createLancamentoImportado(tenantId: string, dados: NovoLancamentoImportado) {
   const hash = hashDedup(dados.contaBancariaId, dados.hashParcial);
   try {
-    const [criado] = await db
-      .insert(lancamentos)
-      .values({
-        tenantId,
-        entidadeId: dados.entidadeId,
-        contaBancariaId: dados.contaBancariaId,
-        data: dados.data,
-        dataCompetencia: dados.data,
-        valor: dados.valor.toFixed(2),
-        tipo: dados.valor >= 0 ? "receita" : "despesa",
-        origem: "pdf",
-        hashDedup: hash,
-        descricao: dados.descricaoOriginal,
-        descricaoOriginal: dados.descricaoOriginal,
-        contraparteId: dados.contraparteId,
-        pagamento: dados.pagamento,
-        importacaoId: dados.importacaoId,
-      })
-      .returning();
+    const [criado] = await withTenant(tenantId, (tx) =>
+      tx
+        .insert(lancamentos)
+        .values({
+          tenantId,
+          entidadeId: dados.entidadeId,
+          contaBancariaId: dados.contaBancariaId,
+          data: dados.data,
+          dataCompetencia: dados.data,
+          valor: dados.valor.toFixed(2),
+          tipo: dados.valor >= 0 ? "receita" : "despesa",
+          origem: "pdf",
+          hashDedup: hash,
+          descricao: dados.descricaoOriginal,
+          descricaoOriginal: dados.descricaoOriginal,
+          contraparteId: dados.contraparteId,
+          pagamento: dados.pagamento,
+          importacaoId: dados.importacaoId,
+        })
+        .returning(),
+    );
     return criado;
   } catch (err: unknown) {
     if (err instanceof Error && "code" in err && (err as { code?: string }).code === "23505") {
@@ -156,11 +166,13 @@ export async function createLancamentoImportado(tenantId: string, dados: NovoLan
 }
 
 export async function getLancamento(tenantId: string, lancamentoId: string) {
-  const [lanc] = await db
-    .select()
-    .from(lancamentos)
-    .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.id, lancamentoId)))
-    .limit(1);
+  const [lanc] = await withTenant(tenantId, (tx) =>
+    tx
+      .select()
+      .from(lancamentos)
+      .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.id, lancamentoId)))
+      .limit(1),
+  );
   return lanc;
 }
 
@@ -195,24 +207,26 @@ export async function createLancamentoManual(tenantId: string, dados: NovoLancam
   const hash = hashDedup(dados.contaBancariaId, parcial);
 
   try {
-    const [criado] = await db
-      .insert(lancamentos)
-      .values({
-        tenantId,
-        entidadeId: dados.entidadeId,
-        contaBancariaId: dados.contaBancariaId,
-        data: dados.data,
-        dataCompetencia: dados.data,
-        valor: valorComSinal.toFixed(2),
-        tipo: dados.tipo,
-        categoriaId: dados.categoriaId || null,
-        origem: "manual",
-        hashDedup: hash,
-        descricao: dados.descricao,
-        descricaoOriginal: dados.descricao,
-        pagamento: dados.pagamento || null,
-      })
-      .returning();
+    const [criado] = await withTenant(tenantId, (tx) =>
+      tx
+        .insert(lancamentos)
+        .values({
+          tenantId,
+          entidadeId: dados.entidadeId,
+          contaBancariaId: dados.contaBancariaId,
+          data: dados.data,
+          dataCompetencia: dados.data,
+          valor: valorComSinal.toFixed(2),
+          tipo: dados.tipo,
+          categoriaId: dados.categoriaId || null,
+          origem: "manual",
+          hashDedup: hash,
+          descricao: dados.descricao,
+          descricaoOriginal: dados.descricao,
+          pagamento: dados.pagamento || null,
+        })
+        .returning(),
+    );
     return criado;
   } catch (err: unknown) {
     if (err instanceof Error && "code" in err && (err as { code?: string }).code === "23505") {

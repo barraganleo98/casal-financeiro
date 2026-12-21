@@ -50,36 +50,97 @@ Corrigido extraindo o escape pra `app/src/lib/relatorios/csv.ts`
 
 ## R6 — segurança/LGPD, requisito por requisito
 
-### R6.1 (RLS) e R6.2 (criptografia em repouso) — proposta, não implementada
+### R6.1 (RLS como defesa primária) — implementado, aprovado pelo dono do produto
 
-Nenhum dos dois foi mudado em código nesta rodada, de propósito: os dois só
-dão pra resolver de verdade mudando `supabase/migrations/0001_schema_inicial.sql`
-e/ou `app/src/db/schema.ts`, e o topo de `schema.ts` é explícito — "só o
-dono do produto aprova mudança" nesse arquivo, porque ele espelha
-`docs/SCHEMA.md` (congelado). Implementar sem esse aval seria o mesmo erro
-que "só o A3 muda a coluna Status" existe pra evitar, só que no schema em
-vez do requisito.
+Aprovado explicitamente pelo dono do produto ("Sim, aprovo — pode
+implementar") depois da proposta abaixo ter sido documentada. Implementado
+em `supabase/migrations/0002_rls_defesa_primaria.sql` (migration nova —
+`0001_schema_inicial.sql` não foi editado, só complementado) +
+`app/src/db/tenant.ts` + retrofit de todo `app/src/db/queries/*.ts`.
 
-- **R6.1 (RLS)**: `supabase/migrations/0001_schema_inicial.sql` JÁ habilita
-  RLS e cria uma policy `tenant_isolation` em toda tabela com `tenant_id`
-  (linhas 244-277) — isso é real e funciona se algo acessar o Postgres via
-  PostgREST/anon key. **Mas não é o que protege os dados no caminho real
-  desta app**: a conexão Drizzle usa `DATABASE_URL` direto (ver comentário
-  em `app/src/lib/auth.ts`), que **bypassa RLS inteiramente** — quem
-  protege de verdade é o filtro explícito por `tenantId` em toda query, que
-  foi auditado acima. A policy existe como cinto-de-segurança pra um canal
-  de acesso que o app não usa hoje, não como a defesa primária.
+O que mudou:
 
-  Proposta concreta, se o dono do produto quiser fechar isso de vez: trocar
-  a role de conexão do Drizzle pra uma role Postgres sem `BYPASSRLS`
-  (a conexão hoje provavelmente usa a role `postgres`, que é superuser e
-  ignora RLS independente de qualquer policy), e envolver toda query numa
-  transação que faz `SET LOCAL app.tenant_id = '<uuid>'` antes, com uma
-  policy adicional usando `current_setting('app.tenant_id', true)`. Isso
-  tornaria RLS a defesa primária de verdade — mas é um retrofit grande (toda
-  função em `db/queries/*.ts` passaria a precisar rodar dentro de uma
-  transação), arriscado o suficiente pra não fazer sem o dono do produto
-  decidir que vale o trade-off.
+- Role `app_runtime` (sem `SUPERUSER`/`BYPASSRLS`/`CREATEROLE`) — a conexão
+  Drizzle de produção passa a usar essa role em vez de `postgres`. Sem essa
+  troca operacional de `DATABASE_URL` (fora do versionamento, cada ambiente
+  faz a sua — documentado na própria migration), RLS continua sendo
+  bypassada pelo superuser como antes; a migration sozinha não muda nada em
+  produção até essa troca acontecer.
+- Policies `tenant_isolation_app_guc` adicionais (somam com OR às
+  `tenant_isolation` de 0001, não substituem) baseadas em
+  `current_setting('app.tenant_id', true)`, setada via `SET LOCAL` a cada
+  transação por `withTenant()`/`withUsuario()` (`app/src/db/tenant.ts`).
+  Toda função de `db/queries/*.ts` agora roda dentro de uma dessas —
+  inclusive as que já tinham sua própria transação (`confirmarConciliacao`,
+  `excluirDadosTenant`), adaptadas pra setar a GUC na MESMA transação em vez
+  de aninhar uma segunda.
+- Bootstrap: a primeira query de cada request (`requireUsuario()` resolvendo
+  quem é o usuário logado) ainda não sabe o `tenantId` — só o `usuario_id`
+  da sessão Supabase. Policy `self_lookup_app_guc` + GUC `app.usuario_id`
+  separada resolvem isso sem abrir brecha.
+- `conta_corrente_socios` (view) ganhou `security_invoker = true` — sem
+  isso, a view roda com o privilégio de quem a criou (o superuser da
+  migration), ignorando a RLS de quem está consultando, um jeito clássico
+  de view furar RLS sem ninguém perceber.
+- `tenants` não tinha RLS nenhuma em 0001 (lacuna pré-existente, não
+  introduzida por esta migration) — fechada aqui (`enable row level
+  security` + policy `self_app_guc`).
+- **Bug real encontrado só na validação ao vivo contra Postgres de
+  verdade** (não em teste mockado): as policies `tenant_isolation` de 0001
+  fazem `using (tenant_id = (select tenant_id from usuarios where id =
+  auth.uid()))` — inclusive a de `usuarios`, que faz esse subselect NA
+  PRÓPRIA tabela que ela protege. Isso causa "infinite recursion detected
+  in policy" em QUALQUER select que toque `usuarios` (direto ou via
+  subselect de outra tabela), com qualquer role que não bypasse RLS — ou
+  seja, o caminho `auth.uid()`/PostgREST original já estava quebrado desde
+  0001, nunca tinha sido exercitado de verdade. Corrigido com uma função
+  `tenant_id_do_usuario_logado()` `SECURITY DEFINER` (padrão recomendado
+  pela própria Supabase pra esse caso) substituindo as 11 policies
+  `tenant_isolation` originais dentro da migration 0002 (migration nova,
+  não edição de 0001).
+- Rotina operacional de expurgo de `log_acesso` (R6.5) precisa operar entre
+  TODOS os tenants, não um só — não dá pra escopar com `app.tenant_id`.
+  Em vez de dar `BYPASSRLS` geral pra alguma role (o que furaria RLS pra
+  TODAS as tabelas se essa role vazasse ou um bug a usasse em outro
+  lugar), criei `app_maintenance`: bypassa RLS mas só tem `GRANT` em
+  `log_acesso` (nem `INSERT`). Usada só por
+  `app/scripts/expurgo-log-acesso.ts`, nunca pelo caminho de request do
+  app — `app/src/db/maintenance.ts`, via `DATABASE_URL_MANUTENCAO`
+  (opcional; sem ela, cai pra `DATABASE_URL`).
+
+**Validado ao vivo** contra um Postgres 16 descartável (0001 + 0002
+aplicadas, roles de verdade, dados de 2 tenants): sem GUC setada, zero
+linhas em toda tabela com RLS; GUC = tenant A, só linhas de A (inclusive
+tentando ler o id de um lançamento de B diretamente — zero linhas, sem
+vazar por id); GUC = valor sem tenant correspondente, zero linhas;
+`self_lookup_app_guc` funcionando sem `app.tenant_id` setada. Rodei as
+funções TypeScript reais de `db/queries/*.ts` (não só SQL cru) contra essa
+role, incluindo `excluirDadosTenant`/`contarDadosTenant` e o caminho de
+transação aninhada de `conciliacoes.ts` — isolamento confirmado em todos.
+`app_maintenance` confirmado: bypassa RLS só em `log_acesso` (purga
+cross-tenant corretamente), `permission denied` em qualquer outra tabela.
+
+**Passo manual que ainda falta** (não dá pra fazer de dentro de uma
+migration nem deste chat): em produção, rodar
+`alter role app_runtime with password '...'` e
+`alter role app_maintenance with password '...'` com senhas de verdade, e
+trocar `DATABASE_URL` (e opcionalmente configurar `DATABASE_URL_MANUTENCAO`)
+pra apontar pra elas em vez de `postgres`. Até essa troca, RLS continua
+sendo só cinto-de-segurança, igual antes desta migration — quem decide se
+RLS é a defesa que roda de fato é a role da connection string.
+
+**`docs/SCHEMA.md` não foi tocado** — a regra "Nenhum agente altera este
+arquivo" (linha 3) é mais forte que "só o dono do produto aprova", e vale
+mesmo com aprovação verbal nesta conversa. O dono do produto precisa
+atualizar esse arquivo manualmente pra documentar o role `app_runtime`/
+`app_maintenance` e as policies `*_app_guc`/`tenant_id_do_usuario_logado()`.
+
+### R6.2 (criptografia em repouso) — aprovado, ainda não implementado
+
+Aprovado pelo dono do produto junto com R6.1 ("Sim, aprovo — pode
+implementar"), mas ainda não feito — decisão de qual abordagem usar
+(determinística/HMAC vs. não-determinística, ver trade-off abaixo) ainda
+não foi tomada. Fica como próximo passo (ver lista de pendências).
 
 - **R6.2 (criptografia em repouso)**: nenhuma coluna sensível é cifrada em
   aplicação; a única extensão instalada é `pgcrypto`, usada só pra

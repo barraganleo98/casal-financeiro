@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { withTenant } from "@/db/tenant";
 import { lancamentos, entidades, contasBancarias, categorias } from "@/db/schema";
 
 export async function listLancamentosParaRelatorio(tenantId: string, ano: number, entidadeId?: string) {
@@ -20,18 +20,20 @@ export async function listLancamentosParaRelatorio(tenantId: string, ano: number
       )
     : and(eq(lancamentos.tenantId, tenantId), gte(competencia, inicio), lte(competencia, fim));
 
-  return db
-    .select({
-      entidadeId: lancamentos.entidadeId,
-      entidadeTipo: entidades.tipo,
-      valor: lancamentos.valor,
-      tipo: lancamentos.tipo,
-      classificacao: lancamentos.classificacao,
-      data: lancamentos.data,
-    })
-    .from(lancamentos)
-    .innerJoin(entidades, eq(lancamentos.entidadeId, entidades.id))
-    .where(condicoes);
+  return withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        entidadeId: lancamentos.entidadeId,
+        entidadeTipo: entidades.tipo,
+        valor: lancamentos.valor,
+        tipo: lancamentos.tipo,
+        classificacao: lancamentos.classificacao,
+        data: lancamentos.data,
+      })
+      .from(lancamentos)
+      .innerJoin(entidades, eq(lancamentos.entidadeId, entidades.id))
+      .where(condicoes),
+  );
 }
 
 /** R5.7: versão com os campos legíveis que o export CSV precisa (não só os
@@ -50,25 +52,27 @@ export async function listLancamentosParaRelatorioCompleto(tenantId: string, ano
       )
     : and(eq(lancamentos.tenantId, tenantId), gte(competencia, inicio), lte(competencia, fim));
 
-  return db
-    .select({
-      data: lancamentos.data,
-      dataCompetencia: lancamentos.dataCompetencia,
-      entidadeNome: entidades.nome,
-      contaBancariaNome: contasBancarias.bancoNome,
-      descricao: lancamentos.descricao,
-      valor: lancamentos.valor,
-      tipo: lancamentos.tipo,
-      classificacao: lancamentos.classificacao,
-      categoriaNome: categorias.nome,
-      pagamento: lancamentos.pagamento,
-    })
-    .from(lancamentos)
-    .innerJoin(entidades, eq(lancamentos.entidadeId, entidades.id))
-    .innerJoin(contasBancarias, eq(lancamentos.contaBancariaId, contasBancarias.id))
-    .leftJoin(categorias, eq(lancamentos.categoriaId, categorias.id))
-    .where(condicoes)
-    .orderBy(lancamentos.data);
+  return withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        data: lancamentos.data,
+        dataCompetencia: lancamentos.dataCompetencia,
+        entidadeNome: entidades.nome,
+        contaBancariaNome: contasBancarias.bancoNome,
+        descricao: lancamentos.descricao,
+        valor: lancamentos.valor,
+        tipo: lancamentos.tipo,
+        classificacao: lancamentos.classificacao,
+        categoriaNome: categorias.nome,
+        pagamento: lancamentos.pagamento,
+      })
+      .from(lancamentos)
+      .innerJoin(entidades, eq(lancamentos.entidadeId, entidades.id))
+      .innerJoin(contasBancarias, eq(lancamentos.contaBancariaId, contasBancarias.id))
+      .leftJoin(categorias, eq(lancamentos.categoriaId, categorias.id))
+      .where(condicoes)
+      .orderBy(lancamentos.data),
+  );
 }
 
 export async function getSaldoInicialTotal(tenantId: string, entidadeId?: string) {
@@ -76,7 +80,9 @@ export async function getSaldoInicialTotal(tenantId: string, entidadeId?: string
     ? and(eq(contasBancarias.tenantId, tenantId), eq(contasBancarias.entidadeId, entidadeId))
     : eq(contasBancarias.tenantId, tenantId);
 
-  const contas = await db.select({ saldoInicial: contasBancarias.saldoInicial }).from(contasBancarias).where(condicoes);
+  const contas = await withTenant(tenantId, (tx) =>
+    tx.select({ saldoInicial: contasBancarias.saldoInicial }).from(contasBancarias).where(condicoes),
+  );
   return contas.reduce((soma, c) => soma + Number(c.saldoInicial), 0);
 }
 
@@ -96,16 +102,18 @@ export type SaldoSocio = {
  * join aqui, não da view.
  */
 export async function getContaCorrenteSocios(tenantId: string): Promise<SaldoSocio[]> {
-  const resultado = await db.execute<SaldoSocio>(
-    sql`
-      select
-        ccs.entidade_id as "entidadeId", e.nome as "entidadeNome",
-        ccs.pessoa_id as "pessoaId", p.nome as "pessoaNome", ccs.saldo
-      from conta_corrente_socios ccs
-      join entidades e on e.id = ccs.entidade_id
-      join pessoas p on p.id = ccs.pessoa_id
-      where ccs.tenant_id = ${tenantId}
-    `,
+  const resultado = await withTenant(tenantId, (tx) =>
+    tx.execute<SaldoSocio>(
+      sql`
+        select
+          ccs.entidade_id as "entidadeId", e.nome as "entidadeNome",
+          ccs.pessoa_id as "pessoaId", p.nome as "pessoaNome", ccs.saldo
+        from conta_corrente_socios ccs
+        join entidades e on e.id = ccs.entidade_id
+        join pessoas p on p.id = ccs.pessoa_id
+        where ccs.tenant_id = ${tenantId}
+      `,
+    ),
   );
   return Array.from(resultado);
 }

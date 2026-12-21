@@ -1,24 +1,28 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { withTenant } from "@/db/tenant";
 import { regrasClassificacao, categorias, type classificacaoContabil } from "@/db/schema";
 
 export type Regra = typeof regrasClassificacao.$inferSelect;
 
 export async function listRegrasAtivas(tenantId: string): Promise<Regra[]> {
-  return db
-    .select()
-    .from(regrasClassificacao)
-    .where(and(eq(regrasClassificacao.tenantId, tenantId), eq(regrasClassificacao.ativa, true)))
-    .orderBy(regrasClassificacao.prioridade);
+  return withTenant(tenantId, (tx) =>
+    tx
+      .select()
+      .from(regrasClassificacao)
+      .where(and(eq(regrasClassificacao.tenantId, tenantId), eq(regrasClassificacao.ativa, true)))
+      .orderBy(regrasClassificacao.prioridade),
+  );
 }
 
 export async function listRegras(tenantId: string): Promise<Regra[]> {
-  return db
-    .select()
-    .from(regrasClassificacao)
-    .where(eq(regrasClassificacao.tenantId, tenantId))
-    .orderBy(regrasClassificacao.prioridade);
+  return withTenant(tenantId, (tx) =>
+    tx
+      .select()
+      .from(regrasClassificacao)
+      .where(eq(regrasClassificacao.tenantId, tenantId))
+      .orderBy(regrasClassificacao.prioridade),
+  );
 }
 
 export type NovaRegra = {
@@ -34,55 +38,62 @@ export type NovaRegra = {
 };
 
 export async function getRegra(tenantId: string, regraId: string): Promise<Regra | undefined> {
-  const [regra] = await db
-    .select()
-    .from(regrasClassificacao)
-    .where(and(eq(regrasClassificacao.tenantId, tenantId), eq(regrasClassificacao.id, regraId)))
-    .limit(1);
+  const [regra] = await withTenant(tenantId, (tx) =>
+    tx
+      .select()
+      .from(regrasClassificacao)
+      .where(and(eq(regrasClassificacao.tenantId, tenantId), eq(regrasClassificacao.id, regraId)))
+      .limit(1),
+  );
   return regra;
 }
 
 export async function createRegra(tenantId: string, dados: NovaRegra) {
-  const [criada] = await db
-    .insert(regrasClassificacao)
-    .values({
-      tenantId,
-      prioridade: dados.prioridade ?? 100,
-      padraoDescricao: dados.padraoDescricao || null,
-      contraparteDocumento: dados.contraparteDocumento || null,
-      entidadeId: dados.entidadeId || null,
-      valorMin: dados.valorMin || null,
-      valorMax: dados.valorMax || null,
-      classificacao: dados.classificacao,
-      categoriaId: dados.categoriaId || null,
-      origem: dados.origem ?? "manual",
-    })
-    .returning();
+  const [criada] = await withTenant(tenantId, (tx) =>
+    tx
+      .insert(regrasClassificacao)
+      .values({
+        tenantId,
+        prioridade: dados.prioridade ?? 100,
+        padraoDescricao: dados.padraoDescricao || null,
+        contraparteDocumento: dados.contraparteDocumento || null,
+        entidadeId: dados.entidadeId || null,
+        valorMin: dados.valorMin || null,
+        valorMax: dados.valorMax || null,
+        classificacao: dados.classificacao,
+        categoriaId: dados.categoriaId || null,
+        origem: dados.origem ?? "manual",
+      })
+      .returning(),
+  );
   return criada;
 }
 
 /** R3.5: feedback de aprendizado — usuário confirmou a classificação proposta pela regra. */
 export async function incrementarAcertos(tenantId: string, regraId: string) {
-  await db
-    .update(regrasClassificacao)
-    .set({ acertos: sql`${regrasClassificacao.acertos} + 1` })
-    .where(and(eq(regrasClassificacao.tenantId, tenantId), eq(regrasClassificacao.id, regraId)));
+  await withTenant(tenantId, (tx) =>
+    tx
+      .update(regrasClassificacao)
+      .set({ acertos: sql`${regrasClassificacao.acertos} + 1` })
+      .where(and(eq(regrasClassificacao.tenantId, tenantId), eq(regrasClassificacao.id, regraId))),
+  );
 }
 
 /** R3.5: feedback de aprendizado — usuário corrigiu a classificação proposta pela regra. */
 export async function incrementarErros(tenantId: string, regraId: string) {
-  await db
-    .update(regrasClassificacao)
-    .set({ erros: sql`${regrasClassificacao.erros} + 1` })
-    .where(and(eq(regrasClassificacao.tenantId, tenantId), eq(regrasClassificacao.id, regraId)));
+  await withTenant(tenantId, (tx) =>
+    tx
+      .update(regrasClassificacao)
+      .set({ erros: sql`${regrasClassificacao.erros} + 1` })
+      .where(and(eq(regrasClassificacao.tenantId, tenantId), eq(regrasClassificacao.id, regraId))),
+  );
 }
 
 /** R3.6: migra Apelidos (categorias.apelidos) do bot do Telegram legado em regras iniciais. */
 export async function migrarApelidosComoRegras(tenantId: string) {
-  const cats = await db
-    .select()
-    .from(categorias)
-    .where(eq(categorias.tenantId, tenantId));
+  const cats = await withTenant(tenantId, (tx) =>
+    tx.select().from(categorias).where(eq(categorias.tenantId, tenantId)),
+  );
 
   const existentes = await listRegras(tenantId);
   const padroesJaMigrados = new Set(
