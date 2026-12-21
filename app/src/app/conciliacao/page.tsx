@@ -21,9 +21,14 @@ export default async function ConciliacaoPage() {
     <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-bold">Conciliação entre contas</h1>
-        <a href="/classificacao" className="text-sm underline">
-          ← Classificação
-        </a>
+        <div className="flex gap-4">
+          <a href="/classificacao" className="text-sm underline">
+            ← Classificação
+          </a>
+          <a href="/relatorios" className="text-sm underline">
+            Relatórios →
+          </a>
+        </div>
       </header>
 
       <form action={gerarSugestoesAction}>
