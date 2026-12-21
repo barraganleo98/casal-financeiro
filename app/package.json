@@ -10,7 +10,8 @@
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
     "test:unit": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "db:expurgo-log-acesso": "NODE_OPTIONS=--conditions=react-server tsx scripts/expurgo-log-acesso.ts"
   },
   "dependencies": {
     "next": "15.5.31",
@@ -38,6 +39,7 @@
     "@playwright/test": "1.56.1",
     "eslint": "9.17.0",
     "eslint-config-next": "15.5.31",
-    "@eslint/eslintrc": "3.3.7"
+    "@eslint/eslintrc": "3.3.7",
+    "tsx": "4.23.16"
   }
 }

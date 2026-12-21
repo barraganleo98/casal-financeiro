@@ -5,6 +5,7 @@ import { requireUsuario } from "@/lib/auth";
 import { getEntidade } from "@/db/queries/entidades";
 import { getContaBancaria } from "@/db/queries/contas-bancarias";
 import { importarArquivo, type ResultadoImportacao } from "@/lib/importacao/importar";
+import { registrarAcesso } from "@/lib/auditoria/log";
 
 export type ImportarState = { resultado?: ResultadoImportacao; erro?: string };
 
@@ -36,6 +37,12 @@ export async function importarAction(
       contaBancariaId,
       arquivo,
       formato: "pdf",
+    });
+    await registrarAcesso({
+      tenantId: usuario.tenantId,
+      usuarioId: usuario.id,
+      acao: "create",
+      tabela: "importacoes",
     });
     revalidatePath("/lancamentos");
     revalidatePath("/classificacao");

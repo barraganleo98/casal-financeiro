@@ -6,6 +6,7 @@ import { aplicarRegrasEmLote, confirmarComAprendizado } from "@/lib/classificaca
 import { migrarApelidosComoRegras } from "@/db/queries/regras-classificacao";
 import { getCategoria } from "@/db/queries/categorias";
 import { classificacaoContabil } from "@/db/schema";
+import { registrarAcesso } from "@/lib/auditoria/log";
 
 export async function aplicarRegrasAction() {
   const usuario = await requireUsuario();
@@ -34,6 +35,13 @@ export async function confirmarClassificacaoAction(formData: FormData) {
   await confirmarComAprendizado(usuario.tenantId, lancamentoId, {
     classificacao: classificacao as (typeof classificacaoContabil.enumValues)[number],
     categoriaId: categoriaId || null,
+  });
+  await registrarAcesso({
+    tenantId: usuario.tenantId,
+    usuarioId: usuario.id,
+    acao: "update",
+    tabela: "lancamentos",
+    registroId: lancamentoId,
   });
   revalidatePath("/classificacao");
 }

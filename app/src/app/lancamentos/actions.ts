@@ -6,6 +6,7 @@ import { getEntidade } from "@/db/queries/entidades";
 import { getContaBancaria } from "@/db/queries/contas-bancarias";
 import { createCategoria, getCategoria } from "@/db/queries/categorias";
 import { createLancamentoManual, LancamentoDuplicadoError } from "@/db/queries/lancamentos";
+import { registrarAcesso } from "@/lib/auditoria/log";
 
 export type LancamentoActionState = { erro?: string };
 
@@ -49,8 +50,9 @@ export async function criarLancamentoAction(
     return { erro: "Categoria inválida." };
   }
 
+  let criado;
   try {
-    await createLancamentoManual(usuario.tenantId, {
+    criado = await createLancamentoManual(usuario.tenantId, {
       entidadeId,
       contaBancariaId,
       data,
@@ -66,6 +68,14 @@ export async function criarLancamentoAction(
     }
     throw err;
   }
+
+  await registrarAcesso({
+    tenantId: usuario.tenantId,
+    usuarioId: usuario.id,
+    acao: "create",
+    tabela: "lancamentos",
+    registroId: criado.id,
+  });
 
   revalidatePath("/lancamentos");
   return {};

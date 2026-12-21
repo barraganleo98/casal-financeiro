@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUsuario } from "@/lib/auth";
 import { listLancamentosParaRelatorioCompleto } from "@/db/queries/relatorios";
 import { escaparCampoCsv } from "@/lib/relatorios/csv";
+import { registrarAcesso } from "@/lib/auditoria/log";
 
 /** R5.7: pacote de exportação pro contador — CSV com o que o lançamento tem,
  * por entidade e ano. Ainda não é um "pacote" completo (DRE formatado,
@@ -13,6 +14,14 @@ export async function GET(request: Request) {
   const ano = Number(searchParams.get("ano") || new Date().getFullYear());
 
   const linhas = await listLancamentosParaRelatorioCompleto(usuario.tenantId, ano, entidadeId);
+
+  // R6.4: dado saindo do sistema — o ponto mais importante pra auditar.
+  await registrarAcesso({
+    tenantId: usuario.tenantId,
+    usuarioId: usuario.id,
+    acao: "export",
+    tabela: "lancamentos",
+  });
 
   const cabecalho = [
     "data",
