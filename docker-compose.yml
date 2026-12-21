@@ -1,0 +1,15 @@
+services:
+  # Serviço de parsing de extrato/fatura (PDF/OFX/CSV + OCR via tesseract).
+  # Único serviço isolado por contrato HTTP — ver docs/API_CONTRACT.md.
+  # app/ chama este serviço em http://localhost:8000.
+  parser:
+    build: ./parser
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./parser:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+
+# Postgres/Auth/Storage não entram aqui — isso é o `supabase start` (ver
+# supabase/config.toml), que já sobe tudo isso localmente via Supabase CLI.
