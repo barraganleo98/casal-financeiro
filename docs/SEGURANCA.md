@@ -430,5 +430,60 @@ idempotência: segunda rodada não duplica nada).
 do produto precisa atualizar esse arquivo manualmente pra incluir as
 tabelas `metas`, `reservas_emergencia` e `reserva_movimentos`.
 
+### R7.2 (patrimônio) — última prioridade da lista, tabela + UI
+
+`supabase/migrations/0008_patrimonio.sql` cria `patrimonio_itens` (bem
+ou dívida avulso — imóvel, carro, financiamento, saldo em conta não
+rastreado etc.), igual à aba `Patrimonio` do app legado. Mesmo padrão
+de RLS, já com a guarda `nullif(...)::uuid` desde o nascimento.
+
+**Duas lacunas estruturais honestas, documentadas em vez de inventadas**
+(mesmo princípio de sempre neste documento — ver R7.1/categorias.Tipo):
+
+- **Patrimônio líquido não inclui investimentos.** O app legado soma
+  `state.investimentos` (aba `Investimentos`) no total de ativos; essa
+  aba nunca virou tabela nesta sessão (nunca esteve na lista de
+  prioridades do R7.2, nem no escopo aprovado). `calcularPatrimonio()`
+  (`app/src/db/queries/patrimonio.ts`) soma só reserva + metas + itens
+  cadastrados aqui — fica **honestamente menor** do que seria com
+  investimentos, nunca aproxima nem inventa esse componente.
+- **Fluxo de caixa projetado não inclui renda fixa por pessoa.** A
+  fórmula original soma `Pessoas.SalarioFixo + Pessoas.RendaVariavel`;
+  esses campos não têm equivalente no schema atual (gap já documentado
+  no cabeçalho de `app/scripts/migrar-legado-xlsx.ts` desde o R7.1).
+  `fluxoCaixaProjetado()` usa só dado real existente: recorrentes ativas
+  (receita − despesa) − média de despesas dos últimos 3 meses fechados
+  (reaproveita `mediaDespesasMensais()` de `queries/metas.ts`, R7.2
+  prioridade 3). Também fica honestamente menor do que a estimativa
+  original seria.
+
+UI em `/patrimonio`: cards de ativos/dívidas/líquido, composição,
+formulário pra adicionar bem/dívida, lista com remoção, e o indicador de
+fluxo projetado — cada cálculo com o aviso de lacuna visível na própria
+tela, não só no código.
+
+Validado ao vivo contra Postgres real (`app_runtime`): patrimônio vazio
+soma zero; com ativo+dívida+meta+reserva, ativos/dívidas/líquido batem
+com a conta manual e a composição lista certo; fluxo projetado com
+recorrentes de receita/despesa soma certo; remover item reflete na
+lista. `next build` de produção confirma que a rota `/patrimonio`
+compila sem erro.
+
+**`docs/SCHEMA.md` não foi tocado** (mesma regra de R6.1/R6.2) — o dono
+do produto precisa atualizar esse arquivo manualmente pra incluir a
+tabela `patrimonio_itens`.
+
+Com isso, as 4 prioridades do R7.2 na ordem combinada ("Sim, começar
+agora, em ordem de importância": recorrentes → bot do Telegram → metas
++ reserva → patrimônio) estão implementadas e validadas ao vivo. R7.1
+(migração do .xlsx real) segue pendente só da validação com o arquivo
+real do usuário — o script já cobre todas as abas que hoje têm tabela
+(Pessoas, Categorias, Lancamentos, Metas, Reserva, ReservaMovimentos);
+Recorrentes, Orcamento, Investimentos, Patrimonio (planilha) e Cartoes
+seguem fora do escopo da migração de planilha (ver cabeçalho do
+script), mesmo as que já têm tabela no app (Recorrentes), por
+exigirem o mesmo tipo de mapeamento manual Conta/Pessoa que
+Lancamentos.
+
 Nenhuma mudança de Status em `docs/REQUISITOS.md` foi feita a partir deste
 documento — essa coluna é exclusiva do A3 (ver topo do arquivo).

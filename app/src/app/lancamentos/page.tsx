@@ -46,6 +46,9 @@ export default async function LancamentosPage() {
           <a href="/metas" className="text-sm underline">
             Metas &amp; Reserva →
           </a>
+          <a href="/patrimonio" className="text-sm underline">
+            Patrimônio →
+          </a>
         </div>
       </header>
 

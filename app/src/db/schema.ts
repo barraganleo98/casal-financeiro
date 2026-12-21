@@ -303,6 +303,18 @@ export const reservaMovimentos = pgTable("reserva_movimentos", {
 });
 
 // ============================================================
+// PATRIMÔNIO (0008)
+// ============================================================
+export const patrimonioItens = pgTable("patrimonio_itens", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
+  nome: text("nome").notNull(),
+  tipo: text("tipo").notNull(), // ativo | divida — check no banco (0008)
+  valor: numeric("valor", { precision: 14, scale: 2 }).notNull(), // sempre positivo, sinal vem de `tipo`
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ============================================================
 // REGRAS DE CLASSIFICAÇÃO
 // ============================================================
 export const regrasClassificacao = pgTable("regras_classificacao", {
