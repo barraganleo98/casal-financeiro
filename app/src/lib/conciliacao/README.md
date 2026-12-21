@@ -1,22 +1,31 @@
 # src/lib/conciliacao/
 
-Matching de transferências entre contas (`docs/REQUISITOS.md` R4.1-R4.5):
+Matching de transferências entre contas (`docs/REQUISITOS.md` R4.1-R4.5).
 
-- Casa uma saída de uma conta com uma entrada em outra por valor + janela de
-  data + (quando disponível) contraparte — ver `contrapartes.entidade_propria_id`
-  no schema: quando preenchido, a contraparte É uma entidade do próprio
-  usuário, o que é o sinal mais forte de transferência interna.
-- Grava a sugestão em `conciliacoes` com `status = 'sugerida'` e um `score`;
-  nunca marca como `transferencia_interna` direto — isso só acontece quando o
-  usuário confirma na tela de conciliação (R4.5), virando `status = 'confirmada'`
-  e setando `transferencia_par_id` nos dois lançamentos envolvidos.
-- Classifica a `natureza` do par (PJ→PF pró-labore/lucro/mútuo, PF→PJ aporte,
-  entre os 2 CNPJs, entre marido e esposa — ver `docs/GLOSSARIO.md`) usando o
-  `tipo`/`pessoa_id` das entidades de cada ponta.
-- Só lançamentos com `transferencia_par_id` preenchido (ou
-  `classificacao = 'transferencia_interna'` confirmada) saem do consolidado
-  de receita/despesa — isso é regra de leitura nos relatórios, não um campo
-  booleano extra no lançamento.
+- `matching.ts` — funções puras:
+  - `calcularScore(saida, entrada)` (R4.1): `null` se não é candidato (mesma
+    conta, valor não bate, ou fora da janela de 3 dias); senão 0.5 base +
+    até 0.2 por data mais perto + 0.3 se a contraparte de um dos lados é
+    uma entidade do próprio usuário (`contrapartes.entidade_propria_id`,
+    o sinal mais forte do contrato).
+  - `derivarNatureza(saida, entrada)` (R4.3/R4.4): usa a `classificacao`
+    que a saída já tem (de R3) quando existe uma correspondência direta
+    (pró-labore, lucro, mútuo, aporte, devolução); senão cai pro
+    estrutural (mesma entidade, entre PJs, entre PFs); PJ↔PF sem nenhuma
+    pista fica `null` — o humano decide na tela, o algoritmo não inventa.
+  - `encontrarCandidatos(saidas, entradas)`: casamento guloso (greedy, não
+    bipartido ótimo — não precisa pra volume de uma conta de casal) que
+    garante que cada lançamento só entra em UM par sugerido.
+- `db/queries/conciliacoes.ts` orquestra com banco: `gerarSugestoes` grava
+  os pares achados em `conciliacoes` com `status='sugerida'`;
+  `confirmarConciliacao` é o único lugar que de fato tira os dois
+  lançamentos de receita/despesa (`tipo='transferencia'`) e aplica a
+  classificação derivada da natureza nos dois lados (R4.2); `rejeitarConciliacao`
+  só marca `status='rejeitada'`, não mexe nos lançamentos. `listOrfaos`
+  (R4.5) é uma heurística (Pix/TED/DOC sem par) pra chamar atenção, não
+  uma classificação automática.
+- Tela em `/conciliacao`: gerar sugestões, confirmar, rejeitar, e a lista
+  de órfãos.
 
-Ainda vazio — implementação é trabalho da sessão A1, depois que R3
-(classificação) estiver de pé.
+Nunca confirma sozinho — toda sugestão nasce `sugerida` e só vira
+`confirmada` por ação explícita do usuário (R4.5).

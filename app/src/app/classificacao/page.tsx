@@ -19,9 +19,14 @@ export default async function ClassificacaoPage() {
     <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-bold">Classificação</h1>
-        <a href="/lancamentos" className="text-sm underline">
-          ← Lançamentos
-        </a>
+        <div className="flex gap-4">
+          <a href="/lancamentos" className="text-sm underline">
+            ← Lançamentos
+          </a>
+          <a href="/conciliacao" className="text-sm underline">
+            Conciliação →
+          </a>
+        </div>
       </header>
 
       <div className="flex gap-2">
