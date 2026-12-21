@@ -34,6 +34,9 @@ export default async function LancamentosPage() {
           <a href="/entidades" className="text-sm underline">
             ← Entidades
           </a>
+          <a href="/importar" className="text-sm underline">
+            Importar extrato →
+          </a>
           <a href="/classificacao" className="text-sm underline">
             Classificação →
           </a>

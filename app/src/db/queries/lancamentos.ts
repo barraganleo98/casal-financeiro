@@ -109,6 +109,52 @@ export async function confirmarClassificacao(
     .where(and(eq(lancamentos.tenantId, tenantId), eq(lancamentos.id, lancamentoId)));
 }
 
+export type NovoLancamentoImportado = {
+  entidadeId: string;
+  contaBancariaId: string;
+  importacaoId: string;
+  data: string;
+  valor: number; // já com sinal, como o parser devolve (ver docs/API_CONTRACT.md)
+  descricaoOriginal: string;
+  hashParcial: string; // calculado pelo parser — o app só compõe o hash final
+  contraparteId: string | null;
+  pagamento: string | null;
+};
+
+/** R2.1/R2.5: insere um lançamento vindo do parser (origem='pdf'). Mesma
+ * regra de dedup que o manual, mas o hash_parcial já vem pronto do parser
+ * em vez de ser recalculado aqui — ver docs/API_CONTRACT.md. */
+export async function createLancamentoImportado(tenantId: string, dados: NovoLancamentoImportado) {
+  const hash = hashDedup(dados.contaBancariaId, dados.hashParcial);
+  try {
+    const [criado] = await db
+      .insert(lancamentos)
+      .values({
+        tenantId,
+        entidadeId: dados.entidadeId,
+        contaBancariaId: dados.contaBancariaId,
+        data: dados.data,
+        dataCompetencia: dados.data,
+        valor: dados.valor.toFixed(2),
+        tipo: dados.valor >= 0 ? "receita" : "despesa",
+        origem: "pdf",
+        hashDedup: hash,
+        descricao: dados.descricaoOriginal,
+        descricaoOriginal: dados.descricaoOriginal,
+        contraparteId: dados.contraparteId,
+        pagamento: dados.pagamento,
+        importacaoId: dados.importacaoId,
+      })
+      .returning();
+    return criado;
+  } catch (err: unknown) {
+    if (err instanceof Error && "code" in err && (err as { code?: string }).code === "23505") {
+      return null; // duplicata — contador de qtd_duplicada no caller
+    }
+    throw err;
+  }
+}
+
 export async function getLancamento(tenantId: string, lancamentoId: string) {
   const [lanc] = await db
     .select()
