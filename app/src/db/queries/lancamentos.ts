@@ -1,10 +1,27 @@
 import "server-only";
-import { and, desc, eq, or, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, gte, lte, or, isNull, lt } from "drizzle-orm";
 import { withTenant } from "@/db/tenant";
 import { lancamentos, contrapartes, type classificacaoContabil } from "@/db/schema";
 import { hashDedup, hashParcial, valorEmCentavos } from "@/lib/dedup/normalizar";
 import { LIMIAR_CONFIANCA } from "@/lib/classificacao/engine";
 import { decifrarDocumento } from "@/lib/criptografia/documento";
+
+/** Sinal vem de `tipo` (valor sempre chega positivo) + hash_dedup — usado
+ * tanto por lançamento manual quanto por lançamento gerado de recorrente
+ * (mesma regra de dedup nos dois, ver createLancamentoManual/
+ * createLancamentoRecorrente). */
+function valorComSinalEHash(
+  contaBancariaId: string,
+  data: string,
+  valorAbsoluto: string,
+  tipo: "receita" | "despesa",
+  descricaoParaHash: string,
+) {
+  const valorComSinal = tipo === "despesa" ? -Math.abs(Number(valorAbsoluto)) : Math.abs(Number(valorAbsoluto));
+  const parcial = hashParcial(data, valorEmCentavos(valorComSinal), descricaoParaHash);
+  const hash = hashDedup(contaBancariaId, parcial);
+  return { valorComSinal, hash };
+}
 
 /**
  * O driver postgres.js lança um PostgresError com `.code` de verdade, mas o
@@ -230,11 +247,13 @@ export class LancamentoDuplicadoError extends Error {
  * pra pegar duplicata mesmo entre os dois caminhos de entrada.
  */
 export async function createLancamentoManual(tenantId: string, dados: NovoLancamentoManual) {
-  const valorComSinal =
-    dados.tipo === "despesa" ? -Math.abs(Number(dados.valorAbsoluto)) : Math.abs(Number(dados.valorAbsoluto));
-
-  const parcial = hashParcial(dados.data, valorEmCentavos(valorComSinal), dados.descricao);
-  const hash = hashDedup(dados.contaBancariaId, parcial);
+  const { valorComSinal, hash } = valorComSinalEHash(
+    dados.contaBancariaId,
+    dados.data,
+    dados.valorAbsoluto,
+    dados.tipo,
+    dados.descricao,
+  );
 
   try {
     const [criado] = await withTenant(tenantId, (tx) =>
@@ -266,4 +285,93 @@ export async function createLancamentoManual(tenantId: string, dados: NovoLancam
     }
     throw err;
   }
+}
+
+export type NovoLancamentoRecorrente = {
+  entidadeId: string;
+  contaBancariaId: string;
+  recorrenteId: string;
+  data: string; // ISO yyyy-mm-dd — dia já resolvido pelo chamador (ver gerar-lancamentos-recorrentes.ts)
+  valorAbsoluto: string;
+  tipo: "receita" | "despesa";
+  descricao: string;
+  categoriaId: string | null;
+};
+
+/**
+ * R7.2: lançamento gerado automaticamente a partir de uma recorrente
+ * (origem='recorrente'). Mesma regra de dedup das outras origens — se
+ * app/scripts/gerar-lancamentos-recorrentes.ts rodar duas vezes no mesmo
+ * mês, a segunda tentativa bate no hash_dedup e retorna null (a checagem
+ * de "já existe lançamento desta recorrente neste mês" em
+ * existeLancamentoRecorrenteNoMes já evita chegar aqui de novo, mas o
+ * hash_dedup é a segunda camada de proteção, igual no resto do sistema).
+ */
+export async function createLancamentoRecorrente(tenantId: string, dados: NovoLancamentoRecorrente) {
+  const { valorComSinal, hash } = valorComSinalEHash(
+    dados.contaBancariaId,
+    dados.data,
+    dados.valorAbsoluto,
+    dados.tipo,
+    dados.descricao,
+  );
+
+  try {
+    const [criado] = await withTenant(tenantId, (tx) =>
+      tx
+        .insert(lancamentos)
+        .values({
+          tenantId,
+          entidadeId: dados.entidadeId,
+          contaBancariaId: dados.contaBancariaId,
+          data: dados.data,
+          dataCompetencia: dados.data,
+          valor: valorComSinal.toFixed(2),
+          tipo: dados.tipo,
+          categoriaId: dados.categoriaId,
+          origem: "recorrente",
+          recorrenteId: dados.recorrenteId,
+          hashDedup: hash,
+          descricao: dados.descricao,
+          descricaoOriginal: dados.descricao,
+        })
+        .returning(),
+    );
+    return criado;
+  } catch (err: unknown) {
+    if (eViolacaoDeUnicidade(err)) {
+      return null; // duplicata
+    }
+    throw err;
+  }
+}
+
+/** true se já existe algum lançamento desta recorrente com `data` dentro
+ * do mês/ano informado — usado pra não gerar duas vezes no mesmo mês
+ * (idempotência de app/scripts/gerar-lancamentos-recorrentes.ts). */
+export async function existeLancamentoRecorrenteNoMes(
+  tenantId: string,
+  recorrenteId: string,
+  ano: number,
+  mes: number, // 1-12
+): Promise<boolean> {
+  const inicio = `${ano}-${String(mes).padStart(2, "0")}-01`;
+  const ultimoDia = new Date(ano, mes, 0).getDate(); // dia 0 do mês seguinte = último dia deste mês
+  const fim = `${ano}-${String(mes).padStart(2, "0")}-${String(ultimoDia).padStart(2, "0")}`;
+
+  const [existente] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ id: lancamentos.id })
+      .from(lancamentos)
+      .where(
+        and(
+          eq(lancamentos.tenantId, tenantId),
+          eq(lancamentos.recorrenteId, recorrenteId),
+          gte(lancamentos.data, inicio),
+          lte(lancamentos.data, fim),
+        ),
+      )
+      .limit(1),
+  );
+  return !!existente;
 }

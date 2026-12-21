@@ -265,5 +265,27 @@ Postgres real: dry-run não apaga nada, `--confirmar` apaga as 6 linhas de
 teste em cascata manual sem violar nenhuma FK, e a linha correspondente em
 `auth.users` (stub) continua intacta como esperado.
 
+### R7.2 (recorrentes) — nova tabela
+
+`supabase/migrations/0004_recorrentes.sql` cria a tabela `recorrentes`
+(mesmo padrão de RLS das demais: policy `tenant_isolation` +
+`tenant_isolation_app_guc`, grant pro role `app_runtime`), fecha a FK de
+`lancamentos.recorrente_id` (que existia solta desde 0001 — não tinha pra
+onde apontar antes desta tabela existir) e adiciona o valor `'recorrente'`
+ao enum `origem_lancamento`, pra distinguir na auditoria um lançamento
+gerado automaticamente (`app/scripts/gerar-lancamentos-recorrentes.ts`) de
+um digitado por alguém. Geração roda por tenant (não entre tenants) de
+propósito: `app_maintenance` (a role com BYPASSRLS da R6.5) só tem GRANT
+em `log_acesso`, e alargar esse bypass pra tabelas financeiras só pra
+automatizar isso contradiria a razão de ela existir assim. Validado ao
+vivo contra Postgres real: criar/listar/pausar recorrente, gerar o
+lançamento do mês, rodar a geração de novo no mesmo mês sem duplicar, e
+uma recorrente cujo dia ainda não chegou corretamente não gera nada.
+
+**`docs/SCHEMA.md` não foi tocado** (mesma regra de R6.1/R6.2) — o dono do
+produto precisa atualizar esse arquivo manualmente pra incluir a tabela
+`recorrentes`, o valor `'recorrente'` em `origem_lancamento` e a FK de
+`lancamentos.recorrente_id`.
+
 Nenhuma mudança de Status em `docs/REQUISITOS.md` foi feita a partir deste
 documento — essa coluna é exclusiva do A3 (ver topo do arquivo).

@@ -17,6 +17,7 @@ import {
   bigserial,
   date,
   unique,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 // ============================================================
@@ -34,6 +35,7 @@ export const origemLancamento = pgEnum("origem_lancamento", [
   "ofx",
   "csv",
   "bot_telegram",
+  "recorrente", // R7.2 — gerado por app/scripts/gerar-lancamentos-recorrentes.ts
 ]);
 export const statusImportacao = pgEnum("status_importacao", [
   "completa",
@@ -231,7 +233,7 @@ export const lancamentos = pgTable(
     cartaoId: uuid("cartao_id"),
     parcelaAtual: integer("parcela_atual"),
     parcelaTotal: integer("parcela_total"),
-    recorrenteId: uuid("recorrente_id"),
+    recorrenteId: uuid("recorrente_id").references((): AnyPgColumn => recorrentes.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -239,6 +241,23 @@ export const lancamentos = pgTable(
     tenantContaHashUnique: unique().on(t.tenantId, t.contaBancariaId, t.hashDedup),
   }),
 );
+
+// ============================================================
+// RECORRENTES (R7.2)
+// ============================================================
+export const recorrentes = pgTable("recorrentes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
+  entidadeId: uuid("entidade_id").notNull().references(() => entidades.id),
+  contaBancariaId: uuid("conta_bancaria_id").notNull().references(() => contasBancarias.id),
+  nome: text("nome").notNull(),
+  tipo: tipoLancamento("tipo").notNull(), // só receita|despesa — check no banco (0004)
+  valor: numeric("valor", { precision: 14, scale: 2 }).notNull(), // sempre positivo, sinal vem de `tipo`
+  categoriaId: uuid("categoria_id").references(() => categorias.id),
+  dia: integer("dia").notNull(), // dia do mês, 1-31 — check no banco (0004)
+  ativo: boolean("ativo").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // ============================================================
 // REGRAS DE CLASSIFICAÇÃO

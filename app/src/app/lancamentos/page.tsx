@@ -40,6 +40,9 @@ export default async function LancamentosPage() {
           <a href="/classificacao" className="text-sm underline">
             Classificação →
           </a>
+          <a href="/recorrentes" className="text-sm underline">
+            Recorrentes →
+          </a>
         </div>
       </header>
 
