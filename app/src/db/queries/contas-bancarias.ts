@@ -15,6 +15,15 @@ export async function listContasBancarias(tenantId: string, entidadeId?: string)
   return db.select().from(contasBancarias).where(condicoes).orderBy(contasBancarias.bancoNome);
 }
 
+export async function getContaBancaria(tenantId: string, contaId: string) {
+  const [conta] = await db
+    .select()
+    .from(contasBancarias)
+    .where(and(eq(contasBancarias.tenantId, tenantId), eq(contasBancarias.id, contaId)))
+    .limit(1);
+  return conta;
+}
+
 export type NovaContaBancaria = {
   entidadeId: string;
   bancoNome: string;

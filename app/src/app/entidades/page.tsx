@@ -41,11 +41,16 @@ export default async function EntidadesPage() {
             Logado como {usuario.nome} ({usuario.papel})
           </p>
         </div>
-        <form action={signOutAction}>
-          <button type="submit" className="text-sm text-neutral-500 underline">
-            Sair
-          </button>
-        </form>
+        <div className="flex items-center gap-4">
+          <a href="/lancamentos" className="text-sm underline">
+            Lançamentos →
+          </a>
+          <form action={signOutAction}>
+            <button type="submit" className="text-sm text-neutral-500 underline">
+              Sair
+            </button>
+          </form>
+        </div>
       </header>
 
       <section className="rounded border p-4">
