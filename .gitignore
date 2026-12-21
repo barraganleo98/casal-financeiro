@@ -15,6 +15,7 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+.pytest_cache/
 
 # Supabase CLI local state
 supabase/.temp/
