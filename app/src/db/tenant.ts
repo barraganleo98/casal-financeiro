@@ -31,3 +31,13 @@ export async function withUsuario<T>(usuarioId: string, fn: (tx: Tx) => Promise<
     return fn(tx);
   });
 }
+
+/** Bootstrap do bot do Telegram (R7.2): o webhook só recebe um chat_id —
+ * ainda não sabe o tenant_id até achar qual pessoa é dona daquele chat.
+ * Ver policy `telegram_lookup_app_guc` em 0005. */
+export async function withTelegramChatId<T>(chatId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.telegram_chat_id', ${chatId}, true)`);
+    return fn(tx);
+  });
+}

@@ -287,5 +287,98 @@ produto precisa atualizar esse arquivo manualmente pra incluir a tabela
 `recorrentes`, o valor `'recorrente'` em `origem_lancamento` e a FK de
 `lancamentos.recorrente_id`.
 
+### R7.2 (bot do Telegram) — colunas novas + policy de bootstrap
+
+`supabase/migrations/0005_bot_telegram.sql` adiciona duas colunas em
+`pessoas` (`entidade_padrao_id`, `conta_bancaria_padrao_id`) e a policy
+`telegram_lookup_app_guc` (select, `telegram_chat_id = current_setting(
+'app.telegram_chat_id', true)`), espelhando `self_lookup_app_guc`
+(0002): o webhook só recebe um `chat_id` do Telegram, ainda não sabe o
+`tenant_id` até achar qual pessoa é dona daquele chat — igual ao
+bootstrap de login, que só sabe o `usuario_id` da sessão Supabase antes
+de achar o tenant.
+
+Duas decisões de design deliberadas, pelo princípio de "honestidade
+sobre invenção" (ver topo deste documento):
+
+- **Sem inferir entidade/conta por palavra-chave.** O bot legado (
+  `legacy/telegram-bot/worker.js`) adivinhava "Conta" (Pessoal/Conjunta)
+  por palavra na mensagem — não tem como portar isso pro schema novo
+  (que exige `entidade_id`+`conta_bancaria_id`, não um texto livre) sem
+  inventar uma regra que não existia antes. Em vez disso, cada pessoa
+  tem uma entidade/conta padrão configurada explicitamente (tela
+  Pessoas, `bot-pessoa-form.tsx`) — nunca adivinhada a partir do texto.
+- **Bootstrap por GUC, não por tabela de sessão.** Mesma técnica de
+  `self_lookup_app_guc`: `withTelegramChatId()` (`app/src/db/tenant.ts`)
+  faz `set_config('app.telegram_chat_id', ...)` e a policy casa direto —
+  sem precisar de uma tabela de sessão/token só pra essa rota.
+
+Validado ao vivo contra Postgres real com `app_runtime` (RLS de verdade,
+não superuser): `/id`, lançar despesa, lançar receita, dedup de mensagem
+repetida no mesmo dia, chat não cadastrado, segredo do webhook errado
+(403) — rodando o servidor Next de verdade e mandando POST pro endpoint,
+não só chamando as funções de query isoladas.
+
+### 0006 — bug real de RLS achado validando o bot ao vivo (GUC "envenenada")
+
+Validando o bot do Telegram contra Postgres de verdade, achei um bug sério
+e **pré-existente** (não introduzido por esta rodada): `current_setting(
+'app.tenant_id', true)` só devolve `NULL` numa conexão que NUNCA deu
+`SET`/`SET LOCAL` nessa GUC antes. O driver (`postgres.js`, por trás do
+Drizzle) reusa conexões físicas entre `db.transaction()`s — então, numa
+conexão que já serviu qualquer request tenant-scoped (ou seja, quase
+qualquer conexão do pool, em produção), uma chamada de bootstrap
+posterior na MESMA conexão (`withUsuario()` no login, ou o novo
+`withTelegramChatId()` do bot) via `current_setting('app.tenant_id',
+true)` não volta a `NULL` — volta a **string vazia `''`**. Toda policy
+que fazia `current_setting(...)::uuid` sem guarda (14 ocorrências, em
+0002 e 0004) quebrava com `invalid input syntax for type uuid: ""`
+(22P02) em vez de avaliar `NULL`/false com segurança — e como múltiplas
+policies PERMISSIVE se combinam com OR, bastava a policy "envenenada"
+rodar antes da policy de bootstrap que teria casado certo pra derrubar a
+query inteira.
+
+Isso **já ameaçava o próprio login** (`self_lookup_app_guc`, de 0002,
+já mergeado) de forma intermitente em produção, dependendo de qual
+conexão do pool o request pegasse — só não tinha sido percebido porque
+nenhuma validação anterior tinha encadeado um `withTenant()` antes de um
+bootstrap na mesma conexão.
+
+`supabase/migrations/0006_fix_cast_guc_vazia.sql` recria as 14 policies
+afetadas (`self_lookup_app_guc`/`tenant_isolation_app_guc` em todas as
+tabelas que têm, e `self_app_guc` em `tenants`) trocando o cast bruto por
+`nullif(current_setting(...), '')::uuid` — converte a string vazia em
+`NULL` antes de castar, e `NULL::uuid` nunca dá erro. Reproduzido e
+confirmado ao vivo: sequência `bootstrap → withTenant → bootstrap de
+novo na mesma conexão`, que quebrava antes da 0006, roda limpo depois (5
+repetições seguidas, sem falha).
+
+**Bug real número dois, achado na mesma rodada de validação**:
+`registrarAcesso()` (`app/src/lib/auditoria/log.ts`, da R6.4) fazia
+`db.insert()` direto, sem passar por `withTenant()` — nunca setava
+`app.tenant_id`, e dependia só da policy antiga baseada em `auth.uid()`
+(que só existe no caminho PostgREST; numa conexão direta via
+`DATABASE_URL`, como é todo o resto deste app, `auth.uid()` nunca
+resolve). Resultado: **todo** insert em `log_acesso`, de **todo** call
+site (login, lançamentos, importação, exportação, conciliação,
+classificação, recorrentes, bot) sempre violava RLS contra `app_runtime`
+— só não dava pra perceber porque o `catch` da função engole o erro
+silenciosamente (auditoria é best-effort, por design, pra uma falha de
+log nunca derrubar a ação principal). Corrigido envolvendo o insert em
+`withTenant()`, igual toda outra query tenant-scoped do app — sem
+migration nova, é só código (`log.ts`). Confirmado ao vivo: antes da
+correção, toda chamada de `registrarAcesso` no fluxo do bot gerava
+`new row violates row-level security policy for table "log_acesso"` nos
+logs do servidor (a ação principal seguia normalmente, mas a auditoria
+ficava sempre vazia); depois da correção, a linha aparece certinho em
+`log_acesso` em todo teste.
+
+**`docs/SCHEMA.md` não foi tocado** (mesma regra de R6.1/R6.2) — o dono
+do produto precisa atualizar esse arquivo manualmente pra incluir as
+colunas `pessoas.entidade_padrao_id`/`pessoas.conta_bancaria_padrao_id`
+(0005). A 0006 não muda nenhuma coluna/tabela, só reescreve o texto de
+policies já documentadas — não deveria precisar de mudança no SCHEMA.md,
+mas vale o dono conferir.
+
 Nenhuma mudança de Status em `docs/REQUISITOS.md` foi feita a partir deste
 documento — essa coluna é exclusiva do A3 (ver topo do arquivo).

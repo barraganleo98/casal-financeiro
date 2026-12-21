@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUsuario } from "@/lib/auth";
-import { createPessoa, getPessoa } from "@/db/queries/pessoas";
+import { createPessoa, getPessoa, configurarBotPessoa } from "@/db/queries/pessoas";
 import { createEntidade, getEntidade } from "@/db/queries/entidades";
-import { createContaBancaria } from "@/db/queries/contas-bancarias";
+import { createContaBancaria, getContaBancaria } from "@/db/queries/contas-bancarias";
 import { tipoEntidade } from "@/db/schema";
 
 export async function criarPessoaAction(formData: FormData) {
@@ -57,6 +57,33 @@ export async function criarContaBancariaAction(formData: FormData) {
     entidadeId,
     bancoNome,
     saldoInicial,
+  });
+  revalidatePath("/entidades");
+}
+
+/** R7.2: configura o chat do Telegram + a entidade/conta padrão pra
+ * lançamento via bot (ver app/src/app/api/telegram-webhook) — nunca
+ * adivinhado, sempre explícito aqui. */
+export async function configurarBotPessoaAction(formData: FormData) {
+  const usuario = await requireUsuario();
+  const pessoaId = String(formData.get("pessoaId") || "");
+  const telegramChatId = String(formData.get("telegramChatId") || "").trim();
+  const entidadePadraoId = String(formData.get("entidadePadraoId") || "");
+  const contaBancariaPadraoId = String(formData.get("contaBancariaPadraoId") || "");
+
+  if (!pessoaId || !(await getPessoa(usuario.tenantId, pessoaId))) return;
+
+  if (entidadePadraoId && !(await getEntidade(usuario.tenantId, entidadePadraoId))) return;
+
+  if (contaBancariaPadraoId) {
+    const conta = await getContaBancaria(usuario.tenantId, contaBancariaPadraoId);
+    if (!conta || (entidadePadraoId && conta.entidadeId !== entidadePadraoId)) return;
+  }
+
+  await configurarBotPessoa(usuario.tenantId, pessoaId, {
+    telegramChatId: telegramChatId || null,
+    entidadePadraoId: entidadePadraoId || null,
+    contaBancariaPadraoId: contaBancariaPadraoId || null,
   });
   revalidatePath("/entidades");
 }

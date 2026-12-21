@@ -29,3 +29,13 @@ export async function createCategoria(tenantId: string, nome: string, grupo?: st
   );
   return criada;
 }
+
+/** Acha por nome (case-insensitive) ou cria — usado pelo bot do Telegram
+ * (R7.2) pra garantir que a categoria de fallback ("Outros") exista sem
+ * depender de alguém ter cadastrado ela antes pela UI. */
+export async function getOuCriarCategoriaPorNome(tenantId: string, nome: string) {
+  const existentes = await listCategorias(tenantId);
+  const achada = existentes.find((c) => c.nome.trim().toLowerCase() === nome.trim().toLowerCase());
+  if (achada) return achada;
+  return createCategoria(tenantId, nome);
+}

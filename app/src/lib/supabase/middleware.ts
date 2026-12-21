@@ -1,7 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login"];
+// /api/telegram-webhook não tem sessão Supabase (quem chama é o Telegram,
+// não alguém logado) — autentica sozinho via X-Telegram-Bot-Api-Secret-Token
+// dentro da própria rota (ver src/app/api/telegram-webhook/route.ts),
+// igual o Worker antigo fazia.
+const PUBLIC_PATHS = ["/login", "/api/telegram-webhook"];
 
 /**
  * Renova o cookie de sessão do Supabase Auth a cada request e redireciona

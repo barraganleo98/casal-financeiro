@@ -375,3 +375,55 @@ export async function existeLancamentoRecorrenteNoMes(
   );
   return !!existente;
 }
+
+export type NovoLancamentoBotTelegram = {
+  entidadeId: string;
+  contaBancariaId: string;
+  data: string; // ISO yyyy-mm-dd — hoje, no fuso de quem roda o servidor
+  valorAbsoluto: string;
+  tipo: "receita" | "despesa";
+  descricao: string; // o texto que a pessoa digitou no Telegram, igual ao legado
+  categoriaId: string | null;
+  pagamento: string | null;
+};
+
+/** R7.2: lançamento criado pelo bot do Telegram (origem='bot_telegram').
+ * Mesma regra de dedup das outras origens. */
+export async function createLancamentoBotTelegram(tenantId: string, dados: NovoLancamentoBotTelegram) {
+  const { valorComSinal, hash } = valorComSinalEHash(
+    dados.contaBancariaId,
+    dados.data,
+    dados.valorAbsoluto,
+    dados.tipo,
+    dados.descricao,
+  );
+
+  try {
+    const [criado] = await withTenant(tenantId, (tx) =>
+      tx
+        .insert(lancamentos)
+        .values({
+          tenantId,
+          entidadeId: dados.entidadeId,
+          contaBancariaId: dados.contaBancariaId,
+          data: dados.data,
+          dataCompetencia: dados.data,
+          valor: valorComSinal.toFixed(2),
+          tipo: dados.tipo,
+          categoriaId: dados.categoriaId,
+          origem: "bot_telegram",
+          hashDedup: hash,
+          descricao: dados.descricao,
+          descricaoOriginal: dados.descricao,
+          pagamento: dados.pagamento,
+        })
+        .returning(),
+    );
+    return criado;
+  } catch (err: unknown) {
+    if (eViolacaoDeUnicidade(err)) {
+      return null; // duplicata — mesma mensagem mandada 2x no mesmo dia pelo mesmo chat
+    }
+    throw err;
+  }
+}

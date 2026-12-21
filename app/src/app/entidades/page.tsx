@@ -2,6 +2,7 @@ import { requireUsuario } from "@/lib/auth";
 import { listPessoas } from "@/db/queries/pessoas";
 import { listEntidades } from "@/db/queries/entidades";
 import { listContasBancarias } from "@/db/queries/contas-bancarias";
+import { BotPessoaForm } from "./bot-pessoa-form";
 import {
   criarPessoaAction,
   criarEntidadeAction,
@@ -64,14 +65,17 @@ export default async function EntidadesPage() {
 
       <section className="flex flex-col gap-4">
         <h2 className="font-semibold">Pessoas</h2>
-        <ul className="flex flex-col gap-1 text-sm">
+        <div className="flex flex-col gap-3 text-sm">
           {pessoas.map((p) => (
-            <li key={p.id}>{p.nome}</li>
+            <div key={p.id} className="rounded border p-2">
+              <span className="font-medium">{p.nome}</span>
+              <BotPessoaForm pessoa={p} entidades={entidades} contas={contas} />
+            </div>
           ))}
           {pessoas.length === 0 && (
-            <li className="text-neutral-400">Nenhuma pessoa cadastrada ainda.</li>
+            <p className="text-neutral-400">Nenhuma pessoa cadastrada ainda.</p>
           )}
-        </ul>
+        </div>
         <form action={criarPessoaAction} className="flex gap-2">
           <input
             name="nome"

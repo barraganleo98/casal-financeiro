@@ -106,6 +106,13 @@ export const pessoas = pgTable("pessoas", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
   nome: text("nome").notNull(),
   telegramChatId: text("telegram_chat_id"),
+  // R7.2 (bot do Telegram): entidade/conta padrão pra lançamento via bot —
+  // nunca adivinhada por palavra-chave na mensagem, só configurada aqui
+  // (ver migration 0005). Forward ref: entidades/contasBancarias ainda
+  // não existem neste ponto do arquivo — `references` toma uma função
+  // por causa exatamente disso (mesmo padrão de lancamentos.recorrenteId).
+  entidadePadraoId: uuid("entidade_padrao_id").references((): AnyPgColumn => entidades.id),
+  contaBancariaPadraoId: uuid("conta_bancaria_padrao_id").references((): AnyPgColumn => contasBancarias.id),
   ativo: boolean("ativo").notNull().default(true),
 });
 
