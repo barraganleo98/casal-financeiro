@@ -252,17 +252,60 @@
     <!-- ===== METAS & RESERVA ===== -->
     <section class="view" id="v-metas">
       <h2 class="title">Metas &amp; Reserva</h2>
-      <div class="sub">Objetivos de economia e sua reserva de emergência, com barra de progresso.</div>
+      <div class="sub">Sua reserva de emergência (com origem e local de cada aporte) e as metas de economia do casal.</div>
+
+      <!-- ===== RESERVA DE EMERGÊNCIA ===== -->
+      <div class="panel">
+        <h3>🛟 Reserva de emergência</h3>
+        <div class="cards" style="margin-bottom:16px">
+          <div class="card"><div class="lbl">💰 Total guardado</div><div class="val blue" id="rTotal">R$ 0</div></div>
+          <div class="card"><div class="lbl">🎯 Meta</div><div class="val" id="rAlvoTxt">R$ 0</div></div>
+          <div class="card"><div class="lbl">📅 Meses de despesas cobertos</div><div class="val green" id="rMeses">—</div></div>
+        </div>
+        <div style="height:11px;background:var(--panel2);border-radius:6px;overflow:hidden;margin-bottom:20px">
+          <div style="height:100%;width:0%;background:var(--accent2);transition:.3s" id="rBar"></div></div>
+
+        <div class="row">
+          <div class="field"><label>Valor alvo da reserva (R$)</label><input type="number" id="rAlvo" step="0.01" placeholder="0,00"></div>
+          <div class="field"><label>Prazo (opcional)</label><input type="date" id="rPrazo"></div>
+        </div>
+        <button class="btn ghost sm" onclick="salvarAlvoReserva()">💾 Salvar meta da reserva</button>
+
+        <h3 style="margin-top:24px">Novo movimento</h3>
+        <div class="row3">
+          <div class="field"><label>Tipo</label><select id="rmTipo"><option value="Aporte">Aporte</option><option value="Retirada">Retirada</option></select></div>
+          <div class="field"><label>Valor (R$)</label><input type="number" id="rmValor" step="0.01" placeholder="0,00"></div>
+          <div class="field"><label>Data</label><input type="date" id="rmData"></div>
+        </div>
+        <div class="row3">
+          <div class="field"><label>Origem (de onde veio)</label><input id="rmOrigem" list="rmOrigens" placeholder="Ex: Sobra de salário, 13º"></div>
+          <div class="field"><label>Local (onde está guardado)</label><input id="rmLocal" list="rmLocais" placeholder="Ex: Nubank, CDB, Tesouro Selic"></div>
+          <div class="field"><label>Pessoa</label><select id="rmPessoa"></select></div>
+        </div>
+        <datalist id="rmOrigens"><option>Sobra de salário</option><option>13º salário</option><option>Bônus</option><option>Venda de algo</option><option>Restituição de IR</option><option>Outro</option></datalist>
+        <datalist id="rmLocais"><option>Poupança</option><option>CDB</option><option>Tesouro Selic</option><option>Conta corrente</option><option>Em casa</option></datalist>
+        <div class="field"><label>Observação (opcional)</label><input id="rmObs" placeholder="opcional"></div>
+        <button class="btn" onclick="addReservaMov()">➕ Registrar movimento</button>
+
+        <div class="grid2" style="margin-top:22px">
+          <div class="panel" style="margin-bottom:0"><h3>Por local</h3><canvas id="chartResLocal"></canvas>
+            <div class="empty" id="emptyResLocal" style="display:none;padding:20px"><div class="big">📭</div>Sem movimentos.</div></div>
+          <div class="panel" style="margin-bottom:0"><h3>Por origem</h3><canvas id="chartResOrigem"></canvas>
+            <div class="empty" id="emptyResOrigem" style="display:none;padding:20px"><div class="big">📭</div>Sem movimentos.</div></div>
+        </div>
+        <h3 style="margin-top:22px">Histórico de movimentos</h3>
+        <div id="resMovBox"></div>
+      </div>
+
+      <!-- ===== METAS ===== -->
+      <h3 style="margin:26px 0 12px">🏆 Metas</h3>
       <div class="panel" style="max-width:680px">
         <div class="row3">
-          <div class="field"><label>Nome</label><input id="mNome" placeholder="Ex: Viagem, Reserva"></div>
-          <div class="field"><label>Tipo</label><select id="mTipo"><option value="meta">Meta</option><option value="reserva">Reserva de emergência</option></select></div>
+          <div class="field"><label>Nome</label><input id="mNome" placeholder="Ex: Viagem"></div>
           <div class="field"><label>Valor alvo (R$)</label><input type="number" id="mAlvo" step="0.01" placeholder="0,00"></div>
-        </div>
-        <div class="row">
-          <div class="field"><label>Já guardado (R$)</label><input type="number" id="mAtual" step="0.01" placeholder="0,00"></div>
           <div class="field"><label>Prazo (opcional)</label><input type="date" id="mPrazo"></div>
         </div>
+        <div class="field" style="max-width:260px"><label>Já guardado (R$)</label><input type="number" id="mAtual" step="0.01" placeholder="0,00"></div>
         <button class="btn" onclick="addMeta()">➕ Criar meta</button>
       </div>
       <div id="metasBox"></div>
@@ -420,15 +463,17 @@
     <section class="view" id="v-pessoas">
       <h2 class="title">Pessoas &amp; Renda</h2>
       <div class="sub">Cadastre você e sua esposa com salário e renda variável.</div>
-      <div class="panel" style="max-width:560px">
+      <div class="panel" style="max-width:680px">
         <div class="row3">
           <div class="field"><label>Nome</label><input id="pNome" placeholder="Ex: Leo"></div>
           <div class="field"><label>Salário fixo</label><input type="number" id="pSalario" step="0.01" placeholder="0,00"></div>
           <div class="field"><label>Renda variável (média)</label><input type="number" id="pVar" step="0.01" placeholder="0,00"></div>
         </div>
+        <div class="field"><label>Telegram Chat ID (opcional — pro bot de lançamento)</label><input id="pTelegram" placeholder="Ex: 123456789"></div>
+        <div class="hint" style="margin-bottom:14px">Manda <code>/id</code> pro bot do Telegram e cole aqui o número que ele responder.</div>
         <button class="btn" onclick="addPessoa()">➕ Adicionar pessoa</button>
       </div>
-      <div class="panel"><table><thead><tr><th>Nome</th><th>Salário fixo</th><th>Renda variável</th><th>Total/mês</th><th></th></tr></thead>
+      <div class="panel"><table><thead><tr><th>Nome</th><th>Salário fixo</th><th>Renda variável</th><th>Total/mês</th><th>Telegram</th><th></th></tr></thead>
         <tbody id="pessoasBody"></tbody></table></div>
     </section>
 
@@ -436,12 +481,13 @@
     <section class="view" id="v-categorias">
       <h2 class="title">Categorias</h2>
       <div class="sub">Organize seus gastos e receitas. Já vem com um conjunto pronto.</div>
-      <div class="panel" style="max-width:560px">
+      <div class="panel" style="max-width:680px">
         <div class="row3">
           <div class="field"><label>Nome</label><input id="cNome" placeholder="Ex: Mercado"></div>
           <div class="field"><label>Tipo</label><select id="cTipo"><option>Despesa</option><option>Receita</option></select></div>
           <div class="field" style="display:flex;align-items:end"><button class="btn" style="width:100%" onclick="addCategoria()">➕ Adicionar</button></div>
         </div>
+        <div class="field"><label>Apelidos (opcional — pro bot reconhecer no texto, separados por vírgula)</label><input id="cApelidos" placeholder="Ex: supermercado, feira, hortifruti"></div>
       </div>
       <div class="grid2">
         <div class="panel"><h3 style="color:var(--red)">Despesas</h3><div id="catDesp"></div></div>
@@ -487,10 +533,10 @@
    Fonte da verdade: arquivo .xlsx (File System Access API)
    ========================================================= */
 
-const SHEETS = ['Pessoas','Categorias','Lancamentos','Orcamento','Metas','Cartoes','Recorrentes','Investimentos','Patrimonio'];
+const SHEETS = ['Pessoas','Categorias','Lancamentos','Orcamento','Metas','Cartoes','Recorrentes','Investimentos','Patrimonio','Reserva','ReservaMovimentos'];
 let fileHandle = null;
 let lastFileMod = 0; // p/ detectar mudanças feitas por outro dispositivo (celular via OneDrive)
-let state = { pessoas:[], categorias:[], lancamentos:[], orcamento:[], metas:[], cartoes:[], recorrentes:[], investimentos:[], patrimonio:[] };
+let state = { pessoas:[], categorias:[], lancamentos:[], orcamento:[], metas:[], cartoes:[], recorrentes:[], investimentos:[], patrimonio:[], reserva:{alvo:0,prazo:''}, reservaMov:[] };
 let extraSheets = {}; // abas não-gerenciadas presentes no arquivo, preservadas no save
 let tipoAtual = 'Despesa';
 let mesView = new Date(); // mês visível no dashboard
@@ -510,9 +556,9 @@ if(!FSA){ document.getElementById('ovHint').innerHTML =
 const CAT_PADRAO = [
   ...['Moradia','Mercado','Alimentação','Restaurante','Transporte','Saúde','Educação','Lazer',
       'Vestuário','Assinaturas','Contas (água/luz/net)','Pets','Cuidados Pessoais','Presentes','Impostos','Outros']
-      .map(n=>({nome:n,tipo:'Despesa'})),
+      .map(n=>({nome:n,tipo:'Despesa',apelidos:[]})),
   ...['Salário','Freelance/Eventos','Reembolso','Rendimentos','Outros']
-      .map(n=>({nome:n,tipo:'Receita'}))
+      .map(n=>({nome:n,tipo:'Receita',apelidos:[]}))
 ];
 
 /* ========== Criar / Abrir / Reconectar ========== */
@@ -523,7 +569,7 @@ async function criarPlanilha(){
       suggestedName:'casal-financeiro.xlsx',
       types:[{description:'Planilha Excel',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]
     });
-    state = { pessoas:[], categorias:[...CAT_PADRAO], lancamentos:[], orcamento:[], metas:[], cartoes:[], recorrentes:[], investimentos:[], patrimonio:[] };
+    state = { pessoas:[], categorias:[...CAT_PADRAO], lancamentos:[], orcamento:[], metas:[], cartoes:[], recorrentes:[], investimentos:[], patrimonio:[], reserva:{alvo:0,prazo:''}, reservaMov:[] };
     await salvarTudo(false);
     await idbSet('handle',fileHandle);
     iniciarApp();
@@ -566,8 +612,9 @@ async function lerPlanilha(){
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf,{type:'array'});
   const get = n => wb.Sheets[n] ? XLSX.utils.sheet_to_json(wb.Sheets[n]) : [];
-  state.pessoas = get('Pessoas').map(p=>({nome:p.Nome||'',salario:+p.SalarioFixo||0,variavel:+p.RendaVariavel||0}));
-  state.categorias = get('Categorias').map(c=>({nome:c.Nome||'',tipo:c.Tipo||'Despesa'}));
+  state.pessoas = get('Pessoas').map(p=>({nome:p.Nome||'',salario:+p.SalarioFixo||0,variavel:+p.RendaVariavel||0,telegramChatId:p.TelegramChatId?String(p.TelegramChatId):''}));
+  state.categorias = get('Categorias').map(c=>({nome:c.Nome||'',tipo:c.Tipo||'Despesa',
+    apelidos:c.Apelidos?String(c.Apelidos).split(',').map(s=>s.trim()).filter(Boolean):[]}));
   if(!state.categorias.length) state.categorias=[...CAT_PADRAO];
   state.lancamentos = get('Lancamentos').map(l=>({
     id:l.ID||uid(), data:normData(l.Data), tipo:l.Tipo||'Despesa', valor:+l.Valor||0,
@@ -575,7 +622,19 @@ async function lerPlanilha(){
     cartao:l.Cartao||'', parcela:l.Parcela||'', recorrenteId:l.RecorrenteID||''
   }));
   state.orcamento = get('Orcamento').map(o=>({categoria:o.Categoria||'',limite:+o.Limite||0}));
-  state.metas = get('Metas').map(m=>({id:m.ID||uid(),nome:m.Nome||'',tipo:m.Tipo||'meta',alvo:+m.Alvo||0,atual:+m.Atual||0,prazo:m.Prazo?normData(m.Prazo):''}));
+  const metasRaw = get('Metas').map(m=>({id:m.ID||uid(),nome:m.Nome||'',tipo:m.Tipo||'meta',alvo:+m.Alvo||0,atual:+m.Atual||0,prazo:m.Prazo?normData(m.Prazo):''}));
+  const reservaAntiga = metasRaw.find(m=>m.tipo==='reserva');
+  state.metas = metasRaw.filter(m=>m.tipo!=='reserva');
+  const resRows = get('Reserva');
+  state.reserva = resRows.length? {alvo:+resRows[0].Alvo||0, prazo:resRows[0].Prazo?normData(resRows[0].Prazo):''} : {alvo:0,prazo:''};
+  state.reservaMov = get('ReservaMovimentos').map(r=>({id:r.ID||uid(),data:normData(r.Data),tipo:r.Tipo||'Aporte',
+    valor:+r.Valor||0,origem:r.Origem||'',local:r.Local||'',pessoa:r.Pessoa||'',observacao:r.Observacao||''}));
+  // migra reserva do formato antigo (guardada como Meta com Tipo=reserva) na primeira leitura
+  if(reservaAntiga && !resRows.length && !state.reservaMov.length){
+    state.reserva = {alvo:reservaAntiga.alvo, prazo:reservaAntiga.prazo};
+    if(reservaAntiga.atual>0) state.reservaMov.push({id:uid(),data:hoje(),tipo:'Aporte',valor:reservaAntiga.atual,
+      origem:'Migração',local:'Não informado',pessoa:'',observacao:'Migrado automaticamente da versão anterior'});
+  }
   state.cartoes = get('Cartoes').map(c=>({id:c.ID||uid(),nome:c.Nome||'',bandeira:c.Bandeira||'',limite:+c.Limite||0,fechamento:+c.Fechamento||1,vencimento:+c.Vencimento||10}));
   state.recorrentes = get('Recorrentes').map(r=>({id:r.ID||uid(),nome:r.Nome||'',tipo:r.Tipo||'Despesa',valor:+r.Valor||0,categoria:r.Categoria||'',pessoa:r.Pessoa||'',dia:+r.Dia||1,
     ativo:!(r.Ativo===false||r.Ativo==='false'||r.Ativo===0||r.Ativo==='0'||r.Ativo==='não'||r.Ativo==='Não')}));
@@ -588,8 +647,8 @@ async function lerPlanilha(){
 function buildWorkbook(){
   const wb = XLSX.utils.book_new();
   const add=(name,rows)=>XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length?rows:[{}]), name);
-  add('Pessoas', state.pessoas.map(p=>({Nome:p.nome,SalarioFixo:p.salario,RendaVariavel:p.variavel})));
-  add('Categorias', state.categorias.map(c=>({Nome:c.nome,Tipo:c.tipo})));
+  add('Pessoas', state.pessoas.map(p=>({Nome:p.nome,SalarioFixo:p.salario,RendaVariavel:p.variavel,TelegramChatId:p.telegramChatId||''})));
+  add('Categorias', state.categorias.map(c=>({Nome:c.nome,Tipo:c.tipo,Apelidos:(c.apelidos||[]).join(', ')})));
   add('Lancamentos', state.lancamentos.map(l=>({ID:l.id,Data:l.data,Tipo:l.tipo,Valor:l.valor,Categoria:l.categoria,
       Pessoa:l.pessoa,Conta:l.conta,Pagamento:l.pagamento,Cartao:l.cartao,Parcela:l.parcela,RecorrenteID:l.recorrenteId||'',Descricao:l.descricao})));
   add('Orcamento', state.orcamento.map(o=>({Categoria:o.categoria,Limite:o.limite})));
@@ -598,6 +657,8 @@ function buildWorkbook(){
   add('Recorrentes', state.recorrentes.map(r=>({ID:r.id,Nome:r.nome,Tipo:r.tipo,Valor:r.valor,Categoria:r.categoria,Pessoa:r.pessoa,Dia:r.dia,Ativo:r.ativo})));
   add('Investimentos', state.investimentos.map(i=>({ID:i.id,Nome:i.nome,Classe:i.classe,Instituicao:i.instituicao,Aporte:i.aporte,Atual:i.atual,Data:i.data})));
   add('Patrimonio', state.patrimonio.map(p=>({ID:p.id,Nome:p.nome,Tipo:p.tipo,Valor:p.valor})));
+  add('Reserva', [{Alvo:state.reserva.alvo,Prazo:state.reserva.prazo}]);
+  add('ReservaMovimentos', state.reservaMov.map(r=>({ID:r.id,Data:r.data,Tipo:r.tipo,Valor:r.valor,Origem:r.origem,Local:r.local,Pessoa:r.pessoa,Observacao:r.observacao})));
   Object.keys(extraSheets).forEach(n=>{ if(!wb.SheetNames.includes(n)) XLSX.utils.book_append_sheet(wb,extraSheets[n],n); });
   return wb;
 }
@@ -676,7 +737,7 @@ function iniciarApp(){
 }
 
 function renderTudo(){ preencherSelects(); renderDashboard(); renderHistorico(); renderPessoas(); renderCategorias();
-  renderOrcamento(); renderMetas(); renderCartoes(); renderFatura(); renderRecorrentes();
+  renderOrcamento(); renderReserva(); renderMetas(); renderCartoes(); renderFatura(); renderRecorrentes();
   renderInvestimentos(); renderPatrimonio(); renderResumoCfg(); }
 
 /* ========== Navegação ========== */
@@ -698,6 +759,7 @@ function preencherSelects(){
   setHTML('oCategoria', optCats('Despesa'));
   setHTML('rCategoria', optCats(document.getElementById('rTipo')?document.getElementById('rTipo').value:'Despesa'));
   setHTML('rPessoa', pessoaOpts);
+  setHTML('rmPessoa', pessoaOpts);
   const cartOpts = state.cartoes.length? state.cartoes.map(c=>`<option>${esc(c.nome)}</option>`).join('') : '<option value="">— sem cartão —</option>';
   setHTML('fCartao', cartOpts);
   setHTML('fatCartao', cartOpts);
@@ -801,14 +863,25 @@ function renderDashboard(){
       <div style="height:7px;background:var(--panel2);border-radius:5px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${cor}"></div></div></div>`;
     }).join('') : '<div class="hint">Defina limites em <b>Orçamento</b>.</div>'; }
 
-  // mini metas no dashboard
+  // mini metas + reserva no dashboard
   const dM=document.getElementById('dashMetas');
-  if(dM){ dM.innerHTML = state.metas.length? state.metas.map(m=>{
-    const pct=m.alvo?Math.min(100,m.atual/m.alvo*100):0, cor=m.tipo==='reserva'?'var(--accent2)':'var(--accent)';
-    return `<div style="margin-bottom:11px"><div style="display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:4px">
-      <span>${m.tipo==='reserva'?'🛟':'🏆'} ${m.nome}</span><span style="color:${cor}">${pct.toFixed(0)}%</span></div>
-      <div style="height:7px;background:var(--panel2);border-radius:5px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${cor}"></div></div></div>`;
-    }).join('') : '<div class="hint">Crie metas em <b>Metas &amp; Reserva</b>.</div>'; }
+  if(dM){
+    const resTotal=reservaTotal();
+    let html='';
+    if(state.reserva.alvo>0 || resTotal>0){
+      const pct=state.reserva.alvo?Math.min(100,resTotal/state.reserva.alvo*100):0;
+      html+=`<div style="margin-bottom:11px"><div style="display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:4px">
+        <span>🛟 Reserva de emergência</span><span style="color:var(--accent2)">${pct.toFixed(0)}%</span></div>
+        <div style="height:7px;background:var(--panel2);border-radius:5px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--accent2)"></div></div></div>`;
+    }
+    html += state.metas.map(m=>{
+      const pct=m.alvo?Math.min(100,m.atual/m.alvo*100):0;
+      return `<div style="margin-bottom:11px"><div style="display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:4px">
+        <span>🏆 ${m.nome}</span><span style="color:var(--accent)">${pct.toFixed(0)}%</span></div>
+        <div style="height:7px;background:var(--panel2);border-radius:5px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--accent)"></div></div></div>`;
+    }).join('');
+    dM.innerHTML = html || '<div class="hint">Crie metas em <b>Metas &amp; Reserva</b>.</div>';
+  }
 
   // recentes
   const recent=[...state.lancamentos].sort((a,b)=>b.data.localeCompare(a.data)).slice(0,6);
@@ -845,8 +918,9 @@ function tabela(list,del){
 async function addPessoa(){
   const nome=document.getElementById('pNome').value.trim();
   if(!nome) return toast('Informe o nome ✋');
-  state.pessoas.push({nome,salario:+document.getElementById('pSalario').value||0,variavel:+document.getElementById('pVar').value||0});
-  document.getElementById('pNome').value='';document.getElementById('pSalario').value='';document.getElementById('pVar').value='';
+  state.pessoas.push({nome,salario:+document.getElementById('pSalario').value||0,variavel:+document.getElementById('pVar').value||0,
+    telegramChatId:document.getElementById('pTelegram').value.trim()});
+  document.getElementById('pNome').value='';document.getElementById('pSalario').value='';document.getElementById('pVar').value='';document.getElementById('pTelegram').value='';
   await salvarTudo(false); renderTudo(); toast('Pessoa adicionada ✓');
 }
 async function removerPessoa(i){ state.pessoas.splice(i,1); await salvarTudo(false); renderTudo(); }
@@ -854,8 +928,9 @@ function renderPessoas(){
   document.getElementById('pessoasBody').innerHTML = state.pessoas.length? state.pessoas.map((p,i)=>
     `<tr><td><b>${p.nome}</b></td><td>${brl(p.salario)}</td><td>${brl(p.variavel)}</td>
      <td class="amt-r">${brl(p.salario+p.variavel)}</td>
+     <td>${p.telegramChatId?`<span class="pill">${esc(p.telegramChatId)}</span>`:'<span class="hint">—</span>'}</td>
      <td><span class="x" onclick="removerPessoa(${i})">✕</span></td></tr>`).join('') :
-    '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:24px">Cadastre você e sua esposa acima.</td></tr>';
+    '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px">Cadastre você e sua esposa acima.</td></tr>';
 }
 
 /* ========== Categorias ========== */
@@ -864,15 +939,17 @@ async function addCategoria(){
   if(!nome) return toast('Informe o nome ✋');
   const tipo=document.getElementById('cTipo').value;
   if(state.categorias.some(c=>c.nome.toLowerCase()===nome.toLowerCase()&&c.tipo===tipo)) return toast('Já existe');
-  state.categorias.push({nome,tipo}); document.getElementById('cNome').value='';
+  const apelidos=document.getElementById('cApelidos').value.split(',').map(s=>s.trim()).filter(Boolean);
+  state.categorias.push({nome,tipo,apelidos}); document.getElementById('cNome').value=''; document.getElementById('cApelidos').value='';
   await salvarTudo(false); renderTudo(); toast('Categoria adicionada ✓');
 }
 async function removerCategoria(nome,tipo){ state.categorias=state.categorias.filter(c=>!(c.nome===nome&&c.tipo===tipo));
   await salvarTudo(false); renderTudo(); }
 function renderCategorias(){
   const render=tipo=>state.categorias.filter(c=>c.tipo===tipo).map(c=>
-    `<div style="display:flex;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border)">
-      <span>${c.nome}</span><span class="x" onclick="removerCategoria('${c.nome.replace(/'/g,"\\'")}','${tipo}')">✕</span></div>`).join('')||
+    `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--border)">
+      <span>${esc(c.nome)}${c.apelidos&&c.apelidos.length?`<br><span class="hint">${esc(c.apelidos.join(', '))}</span>`:''}</span>
+      <span class="x" onclick="removerCategoria('${c.nome.replace(/'/g,"\\'")}','${tipo}')">✕</span></div>`).join('')||
     '<div style="color:var(--muted);padding:10px">Nenhuma.</div>';
   document.getElementById('catDesp').innerHTML=render('Despesa');
   document.getElementById('catRec').innerHTML=render('Receita');
@@ -949,7 +1026,7 @@ function renderOrcamento(){
 async function addMeta(){
   const nome=document.getElementById('mNome').value.trim(); if(!nome) return toast('Informe o nome ✋');
   if((+document.getElementById('mAlvo').value||0)<=0) return toast('Informe o valor alvo ✋');
-  state.metas.push({id:uid(),nome,tipo:document.getElementById('mTipo').value,
+  state.metas.push({id:uid(),nome,tipo:'meta',
     alvo:+document.getElementById('mAlvo').value||0,atual:+document.getElementById('mAtual').value||0,
     prazo:document.getElementById('mPrazo').value||''});
   ['mNome','mAlvo','mAtual','mPrazo'].forEach(i=>document.getElementById(i).value='');
@@ -967,17 +1044,16 @@ function renderMetas(){
   if(!state.metas.length){ box.innerHTML='<div class="panel empty"><div class="big">🏆</div>Nenhuma meta ainda. Crie acima.</div>'; return; }
   box.innerHTML = state.metas.map(m=>{
     const pct=m.alvo?Math.min(100,m.atual/m.alvo*100):0, done=m.atual>=m.alvo&&m.alvo>0;
-    const cor = m.tipo==='reserva'?'var(--accent2)':'var(--accent)';
     return `<div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <div><b>${m.tipo==='reserva'?'🛟':'🏆'} ${m.nome}</b> ${done?'<span class="tag r">Concluída ✓</span>':''}
+        <div><b>🏆 ${m.nome}</b> ${done?'<span class="tag r">Concluída ✓</span>':''}
           ${m.prazo?`<span class="pill">até ${m.prazo.split('-').reverse().join('/')}</span>`:''}</div>
         <span class="x" onclick="removerMeta('${m.id}')">✕</span>
       </div>
       <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px">
-        <span style="color:var(--muted)">${brl(m.atual)} de ${brl(m.alvo)}</span><span style="color:${cor};font-weight:600">${pct.toFixed(0)}%</span></div>
+        <span style="color:var(--muted)">${brl(m.atual)} de ${brl(m.alvo)}</span><span style="color:var(--accent);font-weight:600">${pct.toFixed(0)}%</span></div>
       <div style="height:11px;background:var(--panel2);border-radius:6px;overflow:hidden;margin-bottom:12px">
-        <div style="height:100%;width:${pct}%;background:${cor};transition:.3s"></div></div>
+        <div style="height:100%;width:${pct}%;background:var(--accent);transition:.3s"></div></div>
       <div style="display:flex;gap:8px">
         <input type="number" id="adj-${m.id}" step="0.01" placeholder="valor" style="flex:1;padding:8px 10px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;color:var(--txt)">
         <button class="btn sm" onclick="ajustarMeta('${m.id}')">＋ Guardar</button>
@@ -985,6 +1061,71 @@ function renderMetas(){
       </div>
     </div>`;
   }).join('');
+}
+
+/* ---------- Reserva de emergência ---------- */
+function reservaTotal(){ return state.reservaMov.reduce((s,r)=>s+(r.tipo==='Retirada'?-r.valor:r.valor),0); }
+async function salvarAlvoReserva(){
+  state.reserva.alvo = +document.getElementById('rAlvo').value||0;
+  state.reserva.prazo = document.getElementById('rPrazo').value||'';
+  await salvarTudo(false); renderTudo(); toast('Meta da reserva salva ✓');
+}
+async function addReservaMov(){
+  const valor=+document.getElementById('rmValor').value;
+  if(!valor||valor<=0) return toast('Informe um valor ✋');
+  state.reservaMov.push({
+    id:uid(), data:document.getElementById('rmData').value||hoje(),
+    tipo:document.getElementById('rmTipo').value,
+    valor, origem:document.getElementById('rmOrigem').value.trim(),
+    local:document.getElementById('rmLocal').value.trim(),
+    pessoa:document.getElementById('rmPessoa').value,
+    observacao:document.getElementById('rmObs').value.trim()
+  });
+  ['rmValor','rmOrigem','rmLocal','rmObs'].forEach(i=>document.getElementById(i).value='');
+  await salvarTudo(false); renderTudo(); toast('Movimento registrado ✓');
+}
+async function removerReservaMov(id){ state.reservaMov=state.reservaMov.filter(r=>r.id!==id); await salvarTudo(false); renderTudo(); toast('Removido'); }
+let chResLocal, chResOrigem;
+function drawDonut(canvasId,emptyId,dataObj){
+  const labels=Object.keys(dataObj), vals=Object.values(dataObj);
+  const cv=document.getElementById(canvasId), em=document.getElementById(emptyId);
+  if(em) em.style.display=labels.length?'none':'block'; if(cv) cv.style.display=labels.length?'block':'none';
+  return labels.length&&cv? new Chart(cv,{type:'doughnut',data:{labels,datasets:[{data:vals,backgroundColor:palette(labels.length),borderWidth:0}]},
+    options:{plugins:{legend:{position:'right',labels:{color:'#8b98a9',boxWidth:12,font:{size:12}}}}}}) : null;
+}
+function renderReserva(){
+  const rAlvoIn=document.getElementById('rAlvo'); if(!rAlvoIn) return;
+  rAlvoIn.value = state.reserva.alvo||'';
+  document.getElementById('rPrazo').value = state.reserva.prazo||'';
+  const rmData=document.getElementById('rmData'); if(rmData && !rmData.value) rmData.value=hoje();
+  const total = reservaTotal();
+  document.getElementById('rTotal').textContent = brlk(total);
+  document.getElementById('rAlvoTxt').textContent = brlk(state.reserva.alvo);
+  const pct = state.reserva.alvo? Math.min(100, total/state.reserva.alvo*100) : 0;
+  document.getElementById('rBar').style.width = pct+'%';
+  // meses de despesas cobertos: reserva ÷ média de despesas dos últimos 3 meses
+  const hojeD=new Date(); let totalDesp=0, nM=3;
+  for(let i=1;i<=nM;i++){ const d=new Date(hojeD.getFullYear(),hojeD.getMonth()-i,1); const mk=ym(d);
+    totalDesp += state.lancamentos.filter(l=>l.tipo==='Despesa'&&mesKey(l.data)===mk).reduce((s,l)=>s+l.valor,0); }
+  const media=totalDesp/nM;
+  document.getElementById('rMeses').textContent = media>0? (total/media).toFixed(1) : '—';
+  // gráficos por local e por origem (só considera aportes, já que é "onde está" o dinheiro)
+  const porLocal={}, porOrigem={};
+  state.reservaMov.filter(r=>r.tipo==='Aporte').forEach(r=>{
+    const l=r.local||'Não informado', o=r.origem||'Não informado';
+    porLocal[l]=(porLocal[l]||0)+r.valor; porOrigem[o]=(porOrigem[o]||0)+r.valor;
+  });
+  chResLocal&&chResLocal.destroy(); chResLocal=drawDonut('chartResLocal','emptyResLocal',porLocal);
+  chResOrigem&&chResOrigem.destroy(); chResOrigem=drawDonut('chartResOrigem','emptyResOrigem',porOrigem);
+  // histórico
+  const box=document.getElementById('resMovBox');
+  if(box){ box.innerHTML = state.reservaMov.length? `<table><thead><tr><th>Data</th><th>Tipo</th><th style="text-align:right">Valor</th><th>Origem</th><th>Local</th><th>Pessoa</th><th></th></tr></thead><tbody>`+
+    [...state.reservaMov].sort((a,b)=>b.data.localeCompare(a.data)).map(r=>
+      `<tr><td>${r.data.split('-').reverse().join('/')}</td><td><span class="tag ${r.tipo==='Retirada'?'d':'r'}">${r.tipo}</span></td>
+       <td style="text-align:right" class="${r.tipo==='Retirada'?'amt-d':'amt-r'}">${r.tipo==='Retirada'?'−':''}${brl(r.valor)}</td>
+       <td>${esc(r.origem)||'—'}</td><td>${esc(r.local)||'—'}</td><td>${esc(r.pessoa)||'—'}</td>
+       <td><span class="x" onclick="removerReservaMov('${r.id}')">✕</span></td></tr>`).join('')+`</tbody></table>`
+    : '<div class="empty"><div class="big">🛟</div>Nenhum movimento ainda. Registre acima.</div>'; }
 }
 
 /* ---------- Cartões ---------- */
@@ -1129,14 +1270,15 @@ async function addPatrimonio(){
 async function removerPatrimonio(id){ state.patrimonio=state.patrimonio.filter(p=>p.id!==id); await salvarTudo(false); renderTudo(); }
 function renderPatrimonio(){
   const invAtual=state.investimentos.reduce((s,i)=>s+i.atual,0);
-  const guardado=state.metas.reduce((s,m)=>s+m.atual,0);
+  const metasGuardado=state.metas.reduce((s,m)=>s+m.atual,0);
+  const resTotal=reservaTotal();
   const outrosAtivos=state.patrimonio.filter(p=>p.tipo==='ativo').reduce((s,p)=>s+p.valor,0);
   const dividas=state.patrimonio.filter(p=>p.tipo==='divida').reduce((s,p)=>s+p.valor,0);
-  const ativos=invAtual+guardado+outrosAtivos, liquido=ativos-dividas;
+  const ativos=invAtual+metasGuardado+resTotal+outrosAtivos, liquido=ativos-dividas;
   const setT=(id,v,cls)=>{const e=document.getElementById(id); if(e){e.textContent=v; if(cls)e.className='val '+cls;}};
   setT('patAtivos',brlk(ativos)); setT('patDividas',brlk(dividas)); setT('patLiquido',brlk(liquido),liquido>=0?'blue':'red');
   // composição
-  const comp=[['Investimentos',invAtual],['Reserva/Metas',guardado]];
+  const comp=[['Investimentos',invAtual],['Reserva de emergência',resTotal],['Metas',metasGuardado]];
   state.patrimonio.filter(p=>p.tipo==='ativo').forEach(p=>comp.push([p.nome,p.valor]));
   const compF=comp.filter(c=>c[1]>0);
   const cv=document.getElementById('chartPat'); chPat&&chPat.destroy();

@@ -1,0 +1,30 @@
+# Node / Next.js (app/)
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# Python (parser/)
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Testes
+playwright-report/
+test-results/
+coverage/
+
+# OS
+.DS_Store
