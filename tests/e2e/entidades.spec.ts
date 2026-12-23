@@ -30,7 +30,8 @@ test("cadastra as 4 entidades do casal e a visão consolidada soma os saldos", a
   await page.getByLabel("Senha").fill(SENHA!);
   await page.getByRole("button", { name: "Entrar" }).click();
 
-  await expect(page).toHaveURL(/\/entidades/);
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.goto("/entidades");
 
   // lê o saldo consolidado ANTES de criar qualquer coisa — o tenant pode já
   // ter entidades/contas de execuções anteriores, então a asserção certa é

@@ -1,4 +1,5 @@
 import { requireUsuario } from "@/lib/auth";
+import { NavBar } from "@/components/nav";
 import { listPessoas } from "@/db/queries/pessoas";
 import {
   listMetas,
@@ -36,13 +37,10 @@ export default async function MetasPage() {
   );
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-10 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Metas &amp; Reserva</h1>
-        <a href="/lancamentos" className="text-sm underline">
-          ← Lançamentos
-        </a>
-      </header>
+    <>
+      <NavBar current="/metas" usuario={usuario} />
+      <main className="mx-auto flex max-w-4xl flex-col gap-10 p-6">
+      <h1 className="text-xl font-bold text-neutral-900">Metas &amp; Reserva</h1>
 
       <section className="flex flex-col gap-4">
         <h2 className="font-semibold">🛟 Reserva de emergência</h2>
@@ -183,6 +181,7 @@ export default async function MetasPage() {
           );
         })}
       </section>
-    </main>
+      </main>
+    </>
   );
 }

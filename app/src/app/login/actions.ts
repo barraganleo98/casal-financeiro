@@ -39,5 +39,5 @@ export async function signIn(_prev: LoginState, formData: FormData): Promise<Log
     });
   }
 
-  redirect("/entidades");
+  redirect("/dashboard");
 }

@@ -1,4 +1,5 @@
 import { requireUsuario } from "@/lib/auth";
+import { NavBar } from "@/components/nav";
 import { listConciliacoesPendentes, listOrfaos } from "@/db/queries/conciliacoes";
 import { gerarSugestoesAction, confirmarConciliacaoAction, rejeitarConciliacaoAction } from "./actions";
 
@@ -18,18 +19,10 @@ export default async function ConciliacaoPage() {
   ]);
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Conciliação entre contas</h1>
-        <div className="flex gap-4">
-          <a href="/classificacao" className="text-sm underline">
-            ← Classificação
-          </a>
-          <a href="/relatorios" className="text-sm underline">
-            Relatórios →
-          </a>
-        </div>
-      </header>
+    <>
+      <NavBar current="/conciliacao" usuario={usuario} />
+      <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
+      <h1 className="text-xl font-bold text-neutral-900">Conciliação entre contas</h1>
 
       <form action={gerarSugestoesAction}>
         <button type="submit" className="rounded bg-black px-3 py-2 text-sm text-white">
@@ -104,6 +97,7 @@ export default async function ConciliacaoPage() {
           {orfaos.length === 0 && <li className="text-neutral-400">Nenhum órfão no momento.</li>}
         </ul>
       </section>
-    </main>
+      </main>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import { requireUsuario } from "@/lib/auth";
+import { NavBar } from "@/components/nav";
 import { listEntidades } from "@/db/queries/entidades";
 import { listContasBancarias } from "@/db/queries/contas-bancarias";
 import { listCategorias } from "@/db/queries/categorias";
@@ -27,30 +28,10 @@ export default async function LancamentosPage() {
   const nomeConta = new Map(contas.map((c) => [c.id, c.bancoNome]));
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Lançamentos</h1>
-        <div className="flex gap-4">
-          <a href="/entidades" className="text-sm underline">
-            ← Entidades
-          </a>
-          <a href="/importar" className="text-sm underline">
-            Importar extrato →
-          </a>
-          <a href="/classificacao" className="text-sm underline">
-            Classificação →
-          </a>
-          <a href="/recorrentes" className="text-sm underline">
-            Recorrentes →
-          </a>
-          <a href="/metas" className="text-sm underline">
-            Metas &amp; Reserva →
-          </a>
-          <a href="/patrimonio" className="text-sm underline">
-            Patrimônio →
-          </a>
-        </div>
-      </header>
+    <>
+      <NavBar current="/lancamentos" usuario={usuario} />
+      <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
+      <h1 className="text-xl font-bold text-neutral-900">Lançamentos</h1>
 
       {entidades.length === 0 ? (
         <p className="text-neutral-500">
@@ -110,6 +91,7 @@ export default async function LancamentosPage() {
           </tbody>
         </table>
       </section>
-    </main>
+      </main>
+    </>
   );
 }

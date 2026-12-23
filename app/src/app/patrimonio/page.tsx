@@ -1,4 +1,5 @@
 import { requireUsuario } from "@/lib/auth";
+import { NavBar } from "@/components/nav";
 import { listPatrimonioItens, calcularPatrimonio, fluxoCaixaProjetado } from "@/db/queries/patrimonio";
 import { NovoPatrimonioItemForm } from "./form";
 import { removerPatrimonioItemAction } from "./actions";
@@ -16,13 +17,10 @@ export default async function PatrimonioPage() {
   ]);
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Patrimônio líquido</h1>
-        <a href="/lancamentos" className="text-sm underline">
-          ← Lançamentos
-        </a>
-      </header>
+    <>
+      <NavBar current="/patrimonio" usuario={usuario} />
+      <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
+      <h1 className="text-xl font-bold text-neutral-900">Patrimônio líquido</h1>
 
       <p className="text-sm text-neutral-500">
         A foto real: tudo que você tem menos tudo que você deve. Inclui reserva de emergência e metas
@@ -125,6 +123,7 @@ export default async function PatrimonioPage() {
           </div>
         </div>
       </section>
-    </main>
+      </main>
+    </>
   );
 }

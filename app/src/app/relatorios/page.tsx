@@ -1,4 +1,5 @@
 import { requireUsuario } from "@/lib/auth";
+import { NavBar } from "@/components/nav";
 import { listEntidades } from "@/db/queries/entidades";
 import {
   listLancamentosParaRelatorio,
@@ -39,25 +40,22 @@ export default async function RelatoriosPage({
   const alertasDespesaPessoal = detectarDespesaPessoalNaPJ(lancamentosDoAno);
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-10 p-6">
+    <>
+      <NavBar current="/relatorios" usuario={usuario} />
+      <main className="mx-auto flex max-w-4xl flex-col gap-10 p-6">
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Relatórios — {ano}</h1>
-        <div className="flex items-center gap-4">
-          <a href="/conciliacao" className="text-sm underline">
-            ← Conciliação
-          </a>
-          <form method="get" className="flex gap-1">
-            <input
-              name="ano"
-              type="number"
-              defaultValue={ano}
-              className="w-20 rounded border px-2 py-1 text-sm"
-            />
-            <button type="submit" className="rounded border px-2 py-1 text-sm">
-              Ver
-            </button>
-          </form>
-        </div>
+        <h1 className="text-xl font-bold text-neutral-900">Relatórios — {ano}</h1>
+        <form method="get" className="flex gap-1">
+          <input
+            name="ano"
+            type="number"
+            defaultValue={ano}
+            className="w-20 rounded border px-2 py-1 text-sm"
+          />
+          <button type="submit" className="rounded border px-2 py-1 text-sm">
+            Ver
+          </button>
+        </form>
       </header>
 
       <section className="flex flex-col gap-2">
@@ -189,6 +187,7 @@ export default async function RelatoriosPage({
           </tbody>
         </table>
       </section>
-    </main>
+      </main>
+    </>
   );
 }

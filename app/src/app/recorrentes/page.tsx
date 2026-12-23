@@ -1,4 +1,5 @@
 import { requireUsuario } from "@/lib/auth";
+import { NavBar } from "@/components/nav";
 import { listEntidades } from "@/db/queries/entidades";
 import { listContasBancarias } from "@/db/queries/contas-bancarias";
 import { listCategorias } from "@/db/queries/categorias";
@@ -23,15 +24,10 @@ export default async function RecorrentesPage() {
   const nomeConta = new Map(contas.map((c) => [c.id, c.bancoNome]));
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Recorrentes</h1>
-        <div className="flex gap-4">
-          <a href="/lancamentos" className="text-sm underline">
-            ← Lançamentos
-          </a>
-        </div>
-      </header>
+    <>
+      <NavBar current="/recorrentes" usuario={usuario} />
+      <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
+      <h1 className="text-xl font-bold text-neutral-900">Recorrentes</h1>
 
       <p className="text-sm text-neutral-500">
         Aluguel, assinaturas, salário fixo etc. O lançamento do mês é gerado
@@ -97,6 +93,7 @@ export default async function RecorrentesPage() {
           </tbody>
         </table>
       </section>
-    </main>
+      </main>
+    </>
   );
 }

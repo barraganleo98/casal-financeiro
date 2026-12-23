@@ -1,4 +1,5 @@
 import { requireUsuario } from "@/lib/auth";
+import { NavBar } from "@/components/nav";
 import { listFilaRevisao } from "@/db/queries/lancamentos";
 import { listCategorias } from "@/db/queries/categorias";
 import { classificacaoContabil } from "@/db/schema";
@@ -16,18 +17,10 @@ export default async function ClassificacaoPage() {
   ]);
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Classificação</h1>
-        <div className="flex gap-4">
-          <a href="/lancamentos" className="text-sm underline">
-            ← Lançamentos
-          </a>
-          <a href="/conciliacao" className="text-sm underline">
-            Conciliação →
-          </a>
-        </div>
-      </header>
+    <>
+      <NavBar current="/classificacao" usuario={usuario} />
+      <main className="mx-auto flex max-w-4xl flex-col gap-8 p-6">
+      <h1 className="text-xl font-bold text-neutral-900">Classificação</h1>
 
       <div className="flex gap-2">
         <form action={aplicarRegrasAction}>
@@ -100,6 +93,7 @@ export default async function ClassificacaoPage() {
           <p className="text-neutral-400">Nenhum lançamento pendente de revisão.</p>
         )}
       </section>
-    </main>
+      </main>
+    </>
   );
 }

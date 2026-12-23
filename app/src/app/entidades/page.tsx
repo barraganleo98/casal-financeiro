@@ -1,14 +1,10 @@
 import { requireUsuario } from "@/lib/auth";
+import { NavBar } from "@/components/nav";
 import { listPessoas } from "@/db/queries/pessoas";
 import { listEntidades } from "@/db/queries/entidades";
 import { listContasBancarias } from "@/db/queries/contas-bancarias";
 import { BotPessoaForm } from "./bot-pessoa-form";
-import {
-  criarPessoaAction,
-  criarEntidadeAction,
-  criarContaBancariaAction,
-  signOutAction,
-} from "./actions";
+import { criarPessoaAction, criarEntidadeAction, criarContaBancariaAction } from "./actions";
 
 function formatBRL(valor: string) {
   return Number(valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -34,27 +30,12 @@ export default async function EntidadesPage() {
   const saldoConsolidado = contas.reduce((soma, c) => soma + Number(c.saldoInicial), 0);
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-10 p-6">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold">Entidades</h1>
-          <p className="text-sm text-neutral-500">
-            Logado como {usuario.nome} ({usuario.papel})
-          </p>
-        </div>
-        <div className="flex items-center gap-4">
-          <a href="/lancamentos" className="text-sm underline">
-            Lançamentos →
-          </a>
-          <form action={signOutAction}>
-            <button type="submit" className="text-sm text-neutral-500 underline">
-              Sair
-            </button>
-          </form>
-        </div>
-      </header>
+    <>
+      <NavBar current="/entidades" usuario={usuario} />
+      <main className="mx-auto flex max-w-4xl flex-col gap-10 p-6">
+      <h1 className="text-xl font-bold text-neutral-900">Entidades</h1>
 
-      <section className="rounded border p-4">
+      <section className="rounded-xl border border-neutral-200 p-4">
         <h2 className="font-semibold">Visão consolidada do casal</h2>
         <p className="text-sm text-neutral-500">
           Soma do saldo inicial de todas as contas de todas as entidades
@@ -169,6 +150,7 @@ export default async function EntidadesPage() {
           </button>
         </form>
       </section>
-    </main>
+      </main>
+    </>
   );
 }

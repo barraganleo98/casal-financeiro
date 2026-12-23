@@ -87,11 +87,3 @@ export async function configurarBotPessoaAction(formData: FormData) {
   });
   revalidatePath("/entidades");
 }
-
-export async function signOutAction() {
-  const { createClient } = await import("@/lib/supabase/server");
-  const supabase = await createClient();
-  await supabase.auth.signOut();
-  const { redirect } = await import("next/navigation");
-  redirect("/login");
-}
